@@ -197,7 +197,7 @@ struct CatalogView: View {
 
     private func mirrorButtons(for site: Site) -> [ActionSheet.Button] {
         var buttons: [ActionSheet.Button] = site.allUrls.enumerated().map { index, url in
-            .default(Text(index == 0 ? "Primær: \(url)" : url).accessibilityIdentifier("katalog.spejl")) {
+            .default(Text(index == 0 ? "Primær: \(url)" : url)) {
                 library.pushRecentSite(site.name)
                 onOpenSite(site, url)
             }
