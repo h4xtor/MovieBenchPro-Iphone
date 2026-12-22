@@ -222,7 +222,7 @@ Intet forlader enheden. Ingen analytics, ingen crash-rapportering, ingen tredjep
 
 Kontrast mindst 4,5:1 for brødtekst. Knapper mindst 44×44 pt / 44×44 px.
 
-## 8. Hvad der IKKE må bygges
+## 8. Hvad der må bygges
 
 Disse ting må findes i koden, og skal have sit fokus på at skulle fungerer 100% og stabilt: 
 
