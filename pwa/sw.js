@@ -6,6 +6,7 @@ const CACHE_NAME = `${CACHE_PREFIX}v1`;
 const APP_SHELL = [
   './',
   './index.html',
+  './catalog.json',
   './manifest.webmanifest',
   './css/app.css',
   './js/app.js',
