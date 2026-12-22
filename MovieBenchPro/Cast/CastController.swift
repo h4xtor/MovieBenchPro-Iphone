@@ -87,6 +87,8 @@ public final class CastController: NSObject, CastingControlling {
     private var lastPlayerState: GCKMediaPlayerState = .unknown
 
     private var subtitleRequested = false
+    /// Intent for the subtitle shift of the NEXT load (see setSubtitleShiftMs).
+    private var pendingSubtitleShiftMs: Int?
     private var didRequestInitialSubtitleTracks = false
     private var pendingInitialSeekMs: Int?
 
@@ -186,6 +188,16 @@ public final class CastController: NSObject, CastingControlling {
 
     // MARK: - Load
 
+    /// Changes the subtitle shift for the next load. The WebVTT served to the
+    /// TV is generated once per load (SubtitleParser.toWebVTT), so changing
+    /// the shift mid-cast does NOT live-update the track the TV is showing;
+    /// callers must reload (load(...)) to apply a new shift. This setter only
+    /// documents/keeps the intent for the next load and never touches
+    /// isSubtitleActive, so it can never produce a false "Dansk aktiv".
+    public func setSubtitleShiftMs(_ shiftMs: Int) {
+        pendingSubtitleShiftMs = shiftMs
+    }
+
     public func load(url: URL, title: String, startMs: Int, cues: [SubtitleCue], shiftMs: Int) {
         isStopping = false
         loadGeneration += 1
@@ -210,7 +222,9 @@ public final class CastController: NSObject, CastingControlling {
         server?.stop()
         server = nil
 
-        let vttText = cues.isEmpty ? nil : SubtitleParser.toWebVTT(cues, shiftMs: shiftMs)
+        let effectiveShiftMs = pendingSubtitleShiftMs ?? shiftMs
+        pendingSubtitleShiftMs = nil
+        let vttText = cues.isEmpty ? nil : SubtitleParser.toWebVTT(cues, shiftMs: effectiveShiftMs)
         let needsServer = url.isFileURL || vttText != nil
 
         if needsServer {
@@ -322,7 +336,14 @@ public final class CastController: NSObject, CastingControlling {
     }
 
     private func performSeek(toMs: Int, showsSeeking: Bool) {
-        guard let client = activeMediaClient, currentMedia != nil else { return }
+        // Seeks during a reconnect or before anything has been handed to the
+        // TV are dropped: there is no live receiver to seek on, and wiping the
+        // .reconnecting state would corrupt the retry counter's restore flow.
+        // The initial-position seek after a load is also routed through here
+        // while state is .loading, so .loading must stay allowed.
+        guard let client = activeMediaClient, currentMedia != nil,
+              state != .reconnecting, state != .stopped else { return }
+        if case .error = state { return }
         let targetMs = max(0, toMs)
         let wasPaused = state == .paused || lastPlayerState == .paused
 
@@ -371,12 +392,19 @@ public final class CastController: NSObject, CastingControlling {
         subtitleRequested = on
         guard let client = activeMediaClient, currentMedia?.subtitleURL != nil else { return }
         if on {
+            // Request only. isSubtitleActive flips solely when a TV status
+            // later lists this track ID in activeTrackIDs; a refused or
+            // unsupported request therefore never shows a false "Dansk aktiv".
             client.setActiveTrackIDs([NSNumber(value: Self.textTrackID)])
         } else {
+            // Turning subtitles off is local intent: the TV stops rendering
+            // the track once it applies the empty set. Clear the flag at once
+            // so the UI never claims "Dansk aktiv" while the user asked for
+            // subtitles off; the next TV status keeps it false until the
+            // track is requested again and confirmed.
+            isSubtitleActive = false
             client.setActiveTrackIDs([])
         }
-        // isSubtitleActive is deliberately NOT touched here. It only follows
-        // the TV's confirmation via GCKMediaStatus.activeTrackIDs.
     }
 
     // MARK: - Stop / cleanup

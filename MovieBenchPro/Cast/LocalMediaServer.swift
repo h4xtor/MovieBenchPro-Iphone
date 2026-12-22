@@ -117,6 +117,9 @@ final class LocalMediaServer {
             guard inet_ntop(AF_INET, &addr, &buffer, socklen_t(buffer.count)) != nil else { continue }
             let ip = String(cString: buffer)
             if ip.hasPrefix("127.") { continue }
+            // Link-local APIPA addresses are not routable from a Chromecast on
+            // Wi-Fi; never hand one to the receiver as the media host.
+            if ip.hasPrefix("169.254.") { continue }
             if interfaceName == "en0" { return ip }
             if fallback == nil { fallback = ip }
         }
@@ -413,7 +416,13 @@ final class LocalMediaServer {
                 return
             }
             remaining -= Int64(chunk.count)
-            connection.send(content: chunk, completion: .contentProcessed { _ in
+            connection.send(content: chunk, completion: .contentProcessed { [weak self] _ in
+                // stop() may have run while this send was in flight; the loop
+                // must then close the handle instead of reading further.
+                guard let self, !self.isStopped else {
+                    try? handle.close()
+                    return
+                }
                 sendNextChunk()
             })
         }
