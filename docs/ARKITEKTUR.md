@@ -10,10 +10,10 @@ En videoafspiller til egne filer og egne links. Dansk brugerflade, mørkt design
 
 | Target | Minimum | Chromecast | Filnavn i CI |
 |---|---|---|---|
-| `MovieBenchPro` | iOS 16.0 | Ja | `MovieBenchPro-ios16.ipa` |
-| `MovieBenchProLegacy` | iOS 15.0 | Nej | `MovieBenchPro-ios15.ipa` |
+| `MovieBenchPro` | iOS 16.0 | Ja (SDK 4.8.6 via SPM) | `MovieBenchPro-ios16.ipa` |
+| `MovieBenchProLegacy` | iOS 15.0 | Ja (SDK 4.8.4, XCFramework) | `MovieBenchPro-ios15.ipa` |
 
-Begge targets bygges af **samme kildekode**. Forskellen er kun, om Google Cast-biblioteket er linket ind. Al Cast-kode ligger bag `#if canImport(GoogleCast)`, så den falder væk i iOS 15-udgaven uden at der findes to kopier af noget andet.
+Begge targets bygges af **samme kildekode** og har Chromecast. Forskellen er kun SDK-udgaven: iOS 16-targetet bruger Google Cast SDK 4.8.6 via Swift Package Manager, mens iOS 15-targetet linker det manuelle XCFramework 4.8.4 (MinimumOSVersion 15.0), fordi 4.8.6 kræver iOS 16. Al Cast-kode ligger bag `#if canImport(GoogleCast)`, så den samme kode virker i begge targets uden at der findes to kopier af noget andet.
 
 **PWA:** statisk side, ingen backend, ingen sporing.
 
@@ -131,7 +131,7 @@ public struct SubtitleTimeline: Equatable {
 
 ### 4c. Swift-API — den præcise samling mellem Cast og afspiller
 
-Builder 2 ejer filerne under `MovieBenchPro/Cast/`. Hele mappen er pakket i `#if canImport(GoogleCast)`, så iOS 15-udgaven kompilerer den væk. Builder 1 kalder kun det her, og alt er tilgængeligt i begge targets via en tynd, ikke-guardet bro:
+Builder 2 ejer filerne under `MovieBenchPro/Cast/`. Hele mappen er pakket i `#if canImport(GoogleCast)`, så den samme kode kompilerer i begge targets (iOS 16 med SPM-pakken 4.8.6, iOS 15 med det manuelle XCFramework 4.8.4). Builder 1 kalder kun det her, og alt er tilgængeligt i begge targets via en tynd, ikke-guardet bro:
 
 ```swift
 public struct CastDevice: Identifiable, Equatable {
@@ -164,16 +164,16 @@ public protocol CastingControlling: AnyObject, ObservableObject {
 }
 ```
 
-`CastController` (den rigtige implementering) findes kun i iOS 16-target. `MovieBenchPro/Cast/CastBridge.swift` er **ikke** guardet og giver Builder 1 et stabilt navn:
+`CastController` (den rigtige implementering) findes i begge targets (SDK 4.8.6 på iOS 16 via SPM, SDK 4.8.4 på iOS 15 via XCFramework). `MovieBenchPro/Cast/CastBridge.swift` er **ikke** guardet og giver Builder 1 et stabilt navn:
 
 ```swift
 enum CastAvailability {
-    static var isSupported: Bool   // false i iOS 15-udgaven
+    static var isSupported: Bool   // true i begge targets, når GoogleCast er linket
     @MainActor static func make() -> (any CastingControlling)?
 }
 ```
 
-I iOS 15-udgaven returnerer `make()` altid `nil` og `isSupported` er `false`. Brugerfladen skjuler så Cast-knappen helt — den findes ikke, den er ikke grå.
+I begge targets returnerer `make()` den rigtige controller og `isSupported` er `true`, så Cast-knappen vises i begge udgaver. Kun hvis Google Cast-modulen helt mangler (fremtidig target uden SDK), returnerer `make()` `nil` og `isSupported` er `false` — da skjules Cast-knappen helt i brugerfladen.
 
 ## 5. Fejlbeskeder — én tabel, begge apps
 
@@ -236,7 +236,7 @@ Disse ting må findes i koden, og skal fungere stabilt:
 
 ## 9. Cast — de hårde krav
 
-- Google Cast SDK 4.8.6 via Swift Package Manager, produkt `GoogleCastDynamic`, i iOS 16-target+   og hvis det er teknisk muligt, så må der MEGET gerne indføres cast mulighed til IOS 15.3.1.
+- Google Cast SDK 4.8.6 via Swift Package Manager, produkt `GoogleCastDynamic`, i iOS 16-targetet; Google Cast SDK 4.8.4 som manuelt XCFramework (`Vendor/GoogleCastSDK/GoogleCast.xcframework`, hentet af CI) i iOS 15-targetet, så Cast også virker på iOS 15.3.1.
 - Modtager: Googles **Default Media Receiver** (`CC1AD845`). Ingen egen registrering, ingen betaling.
 - Lokale filer deles af en lille HTTP-server i appen, der kun svarer på den ene valgte fil. Serveren stopper, når cast stopper.
 - Undertekster sendes som et WebVTT-tekstspor, som TV'et henter fra samme server.
@@ -311,7 +311,7 @@ Builder 1 sætter `.accessibilityIdentifier` på hvert element herunder. Builder
 
 | Identifikator | Element |
 |---|---|
-| `cast.knap` | Åbn TV-valg (findes ikke i iOS 15-udgaven) |
+| `cast.knap` | Åbn TV-valg |
 | `cast.enhed` | Én enhed i listen |
 | `cast.forbind` | Forbind til valgt enhed |
 | `cast.stop` | Stop cast |

@@ -11,6 +11,8 @@ final class CastSessionModel: ObservableObject {
     @Published private(set) var devices: [CastDevice] = []
     @Published private(set) var isSubtitleActive = false
     @Published private(set) var hasStartedOnTV = false
+    // TV playback position as confirmed by the receiver, in milliseconds.
+    @Published private(set) var currentPositionMs = 0
 
     private let controller: any CastingControlling
     private var timerCancellable: AnyCancellable?
@@ -44,6 +46,21 @@ final class CastSessionModel: ObservableObject {
         if nextHasStarted != hasStartedOnTV {
             hasStartedOnTV = nextHasStarted
         }
+        let nextPosition = currentPosition()
+        if nextPosition != currentPositionMs {
+            currentPositionMs = nextPosition
+        }
+    }
+
+    // Reads the receiver-confirmed position from the concrete controller
+    // when available (currentPositionMs is not part of the protocol).
+    private func currentPosition() -> Int {
+        #if canImport(GoogleCast)
+        if let castController = controller as? CastController {
+            return castController.currentPositionMs
+        }
+        #endif
+        return currentPositionMs
     }
 
     func startDiscovery() {
