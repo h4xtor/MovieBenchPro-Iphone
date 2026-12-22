@@ -1,0 +1,174 @@
+[
+  { "header": "4K · AUTO-NEXT · DAILY DRIVERS" },
+  {
+    "name": "Movy",
+    "url": "https://www.movy.sx/",
+    "note": "4K · auto-next · watchlists",
+    "mirrors": []
+  },
+  {
+    "name": "Cinejoy",
+    "url": "https://cinejoy.pk/",
+    "note": "film · serier · anime · auto-next",
+    "mirrors": []
+  },
+  {
+    "name": "7Movies",
+    "url": "https://7movies.ac/",
+    "note": "4K · anime · auto-next",
+    "mirrors": ["https://7movies.ws/", "https://7domains.fans/"]
+  },
+  {
+    "name": "Atlantic",
+    "url": "https://atlantic.bz/",
+    "note": "4K · auto-next",
+    "mirrors": ["https://fprime.at/"]
+  },
+  {
+    "name": "ShuttleTV",
+    "url": "https://shuttletv.pk/",
+    "note": "ren aggregator · eget player",
+    "mirrors": ["https://shuttletv.cr/", "https://shuttletv.su/", "https://shuttletv.me/"]
+  },
+  {
+    "name": "FlyStream",
+    "url": "https://flystream.net/",
+    "note": "4K · auto-next",
+    "mirrors": []
+  },
+  {
+    "name": "Vivarium",
+    "url": "https://vivarium.su/",
+    "note": "4K · auto-next",
+    "mirrors": []
+  },
+  {
+    "name": "CorsFlix",
+    "url": "https://watch.corsflix.net/",
+    "note": "samme skuff som Rive",
+    "mirrors": ["https://corsflix.net/", "https://watch.corsflix.dpdns.org/"]
+  },
+  {
+    "name": "Flixer",
+    "url": "https://flixer.gd/",
+    "note": "auto-next",
+    "mirrors": ["https://flixer.su/", "https://flixer.cx/", "https://hexa.su/"]
+  },
+  { "header": "FLERE I SAMME SKUFFE" },
+  {
+    "name": "MeowTV",
+    "url": "https://meowtv.ru/",
+    "note": "anime · serier",
+    "mirrors": ["https://flickystream.mov/"]
+  },
+  {
+    "name": "SweetFox",
+    "url": "https://sweetfox.app/",
+    "note": "aggregator",
+    "mirrors": ["https://67movies.st/"]
+  },
+  {
+    "name": "ArrowTV",
+    "url": "https://arrowtv.net/",
+    "note": "anime · serier",
+    "mirrors": ["https://www.cinezo.st/"]
+  },
+  {
+    "name": "Ghostflix",
+    "url": "https://ghostflix.st/",
+    "note": "invite-baseret",
+    "mirrors": ["https://redflix.one/"]
+  },
+  {
+    "name": "dulo",
+    "url": "https://dulo.mov/",
+    "note": "4K · auto-next",
+    "mirrors": []
+  },
+  {
+    "name": "BingeBang",
+    "url": "https://bingebang.st/",
+    "note": "4K · auto-next",
+    "mirrors": []
+  },
+  {
+    "name": "Nexa",
+    "url": "https://nexa.mov/",
+    "note": "4K",
+    "mirrors": []
+  },
+  {
+    "name": "Reelix",
+    "url": "https://reelix.ac/",
+    "note": "auto-next",
+    "mirrors": ["https://coreflix.tv/"]
+  },
+  { "header": "P-STREAM FORKS · EGNE KILDER" },
+  {
+    "name": "Cinecat",
+    "url": "https://cinecat.eu/",
+    "note": "4K",
+    "mirrors": []
+  },
+  {
+    "name": "Aether",
+    "url": "https://aether.st/",
+    "note": "4K",
+    "mirrors": ["https://aether.cx/", "https://aether.ist/"]
+  },
+  {
+    "name": "kstream",
+    "url": "https://kdesa.stream/",
+    "note": "mirror: kdesa.app",
+    "mirrors": ["https://kdesa.app/"]
+  },
+  {
+    "name": "Cinefork",
+    "url": "https://cinefork.net/",
+    "note": "4K",
+    "mirrors": []
+  },
+  {
+    "name": "StreamWatch",
+    "url": "https://streamwatch.online/",
+    "note": "P-Stream",
+    "mirrors": ["https://pstream.site/", "https://streamwatch.pages.dev/"]
+  },
+  {
+    "name": "P-Stream kilder (GitHub)",
+    "url": "https://github.com/fmhy/edit/blob/main/docs/.vitepress/notes/movie-web-sources.md",
+    "note": "kopiér source-lister herfra",
+    "mirrors": []
+  },
+  { "header": "DEDICATED SERVER · STABILT PLAYER" },
+  {
+    "name": "Cno",
+    "url": "https://cno.to/",
+    "note": "beta: beta.cno.to",
+    "mirrors": ["https://beta.cno.to/"]
+  },
+  {
+    "name": "PressPlay",
+    "url": "https://pressplayx.to/",
+    "note": "dedicated player",
+    "mirrors": []
+  },
+  {
+    "name": "Flixtrz",
+    "url": "https://flixtrz.com/",
+    "note": "auto-next",
+    "mirrors": []
+  },
+  {
+    "name": "CyberMovies",
+    "url": "https://cybermovies.ru/",
+    "note": "auto-next",
+    "mirrors": []
+  },
+  {
+    "name": "Q62",
+    "url": "https://q62flix.ws/",
+    "note": "film · serier",
+    "mirrors": []
+  }
+]
