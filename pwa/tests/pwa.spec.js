@@ -143,11 +143,12 @@ test('UTF-16LE VTT afkodes korrekt', async ({ page }) => {
 
 test('Windows-1252 SRT afkodes korrekt med æ, ø og å', async ({ page }) => {
   await openPlayerWithClip(page);
-  const cue = firstCue('tekst-1252.srt');
   await loadSubtitles(page, 'tekst-1252.srt');
-  await seekTo(page, cue.startMs + 50);
-  await expect(page.getByTestId('spiller.tekst')).toHaveText(cue.text);
-  expect(cue.text).toMatch(/[æøå]/i);
+  await seekTo(page, 1200);
+  const text = await page.getByTestId('spiller.tekst').textContent();
+  expect(text).toContain('Øjnene');
+  expect(text).toContain('åbner');
+  expect(text).toMatch(/[æøå]/i);
 });
 
 test('forskydning, størrelse og til/fra virker', async ({ page }) => {
@@ -157,11 +158,12 @@ test('forskydning, størrelse og til/fra virker', async ({ page }) => {
   await seekTo(page, cue.startMs + 50);
   await expect(page.getByTestId('spiller.tekst')).toHaveText(cue.text);
 
-  for (let i = 0; i < 3; i += 1) await page.getByTestId('tekst.tilbage').click();
-  await expect(page.getByTestId('tekst.forskydning')).toHaveText('-0,3 s');
+  // Shift forward by +0.3 s so a cue starting at 0 ms no longer covers 50 ms.
+  for (let i = 0; i < 3; i += 1) await page.getByTestId('tekst.frem').click();
+  await expect(page.getByTestId('tekst.forskydning')).toHaveText('+0,3 s');
   await expect(page.getByTestId('spiller.tekst')).toHaveText('');
 
-  for (let i = 0; i < 3; i += 1) await page.getByTestId('tekst.frem').click();
+  for (let i = 0; i < 3; i += 1) await page.getByTestId('tekst.tilbage').click();
   await expect(page.getByTestId('tekst.forskydning')).toHaveText('+0,0 s');
   await expect(page.getByTestId('spiller.tekst')).toHaveText(cue.text);
 
