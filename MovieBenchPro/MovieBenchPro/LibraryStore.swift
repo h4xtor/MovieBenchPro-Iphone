@@ -157,6 +157,23 @@ final class LibraryStore: ObservableObject {
         save()
     }
 
+    // MARK: - Catalogue recents (site names, most recent first)
+
+    private static let recentsKey = "katalogSenestBrugte"
+
+    func recentSiteNames() -> [String] {
+        UserDefaults.standard.stringArray(forKey: Self.recentsKey) ?? []
+    }
+
+    func pushRecentSite(_ name: String) {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        var names = recentSiteNames().filter { $0 != trimmed }
+        names.insert(trimmed, at: 0)
+        UserDefaults.standard.set(Array(names.prefix(12)), forKey: Self.recentsKey)
+        objectWillChange.send()
+    }
+
     func deleteHistory(at offsets: IndexSet) {
         let targets = offsets.map { historyEntries[$0].id }
         entries.removeAll { targets.contains($0.id) }

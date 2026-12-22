@@ -10,12 +10,23 @@ struct RootView: View {
     @AppStorage(SettingsKeys.standardSubtitleSize) private var standardSize: Int = 1
 
     @State private var playerRequest: PlayerRequest?
+    @State private var webPlayerRequest: WebPlayerRequest?
     @State private var showingImport = false
     @State private var importMode: ImportMode = .video
     @State private var didHandleLaunchArguments = false
 
     var body: some View {
         TabView {
+            CatalogView(
+                library: library,
+                onOpenSite: { site, url in
+                    webPlayerRequest = WebPlayerRequest(siteName: site.name, url: url)
+                }
+            )
+            .tabItem {
+                Label("Katalog", systemImage: "safari")
+            }
+
             BibliotekView(
                 library: library,
                 onOpenEntry: { entry in
@@ -59,6 +70,19 @@ struct RootView: View {
                 request: request,
                 library: library,
                 defaultSubtitleSizeStep: standardSize
+            )
+        }
+        .sheet(item: $webPlayerRequest) { request in
+            WebPlayerView(
+                request: request,
+                library: library,
+                defaultSubtitleSizeStep: standardSize,
+                onPlayInApp: { playRequest in
+                    webPlayerRequest = nil
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
+                        playerRequest = playRequest
+                    }
+                }
             )
         }
         .onAppear {
