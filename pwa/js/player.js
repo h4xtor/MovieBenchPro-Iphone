@@ -102,26 +102,40 @@ export class PlayerController {
     this.handlers.onTime?.(startMs, this.current);
     this.video.pause();
 
+    if (Number.isFinite(startMs) && startMs > 0) {
+      const targetSeconds = startMs / 1000;
+      const cleanup = () => {
+        this.video.removeEventListener('loadedmetadata', applyStart);
+        this.video.removeEventListener('canplay', applyStart);
+        this.video.removeEventListener('loadeddata', applyStart);
+      };
+      const applyStart = () => {
+        if (mine !== this.session) {
+          cleanup();
+          return;
+        }
+        try {
+          if (Math.abs(this.video.currentTime - targetSeconds) > 0.5) {
+            this.video.currentTime = targetSeconds;
+          }
+        } catch {
+          // A source without seekable metadata simply starts at zero.
+        }
+        if (Math.abs(this.video.currentTime - targetSeconds) <= 0.5) {
+          cleanup();
+        }
+      };
+      this.video.addEventListener('loadedmetadata', applyStart);
+      this.video.addEventListener('loadeddata', applyStart);
+      this.video.addEventListener('canplay', applyStart);
+    }
+
     try {
       this.video.src = src;
       this.video.load();
     } catch {
       this.fail('fileUnreadable');
       return;
-    }
-
-    if (Number.isFinite(startMs) && startMs > 0) {
-      const applyStart = () => {
-        if (mine !== this.session) return;
-        this.video.removeEventListener('loadedmetadata', applyStart);
-        try {
-          this.video.currentTime = startMs / 1000;
-        } catch {
-          // A source without seekable metadata simply starts at zero.
-        }
-      };
-      if (this.video.readyState >= 1) applyStart();
-      else this.video.addEventListener('loadedmetadata', applyStart);
     }
 
     this.armLoadTimer(mine);

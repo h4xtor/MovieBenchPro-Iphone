@@ -78,10 +78,30 @@ const server = http.createServer((request, response) => {
     const headers = {
       'Content-Type': type,
       'Content-Length': stats.size,
+      'Accept-Ranges': 'bytes',
       'Cache-Control': 'no-store',
     };
     if (request.method === 'HEAD') {
       response.writeHead(200, headers).end();
+      return;
+    }
+    const range = request.headers.range;
+    if (range) {
+      const match = /bytes=(\d*)-(\d*)/.exec(range);
+      if (match) {
+        const start = match[1] ? Number(match[1]) : 0;
+        const end = match[2] ? Math.min(Number(match[2]), stats.size - 1) : stats.size - 1;
+        if (start <= end && start < stats.size) {
+          response.writeHead(206, {
+            ...headers,
+            'Content-Length': end - start + 1,
+            'Content-Range': `bytes ${start}-${end}/${stats.size}`,
+          });
+          fs.createReadStream(filePath, { start, end }).pipe(response);
+          return;
+        }
+      }
+      response.writeHead(416, { 'Content-Range': `bytes */${stats.size}` }).end();
       return;
     }
     response.writeHead(200, headers);

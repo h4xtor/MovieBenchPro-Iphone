@@ -67,6 +67,7 @@ const ui = {
   isFavorite: false,
   durationSeconds: 0,
   lastResumeAt: 0,
+  resumeGuardUntil: 0,
   lastError: null,
 };
 
@@ -201,6 +202,7 @@ async function preparePlayback({ id, title, src, kind, file = null, mime = '' })
 
   const startMs = await store.getResume(id);
   if (mine !== uiLoadId) return;
+  ui.resumeGuardUntil = startMs > 0 ? Date.now() + 2500 : 0;
   player.load({ src, mime, id, title, kind, startMs });
   await store.upsertHistory({
     id,
@@ -291,7 +293,7 @@ const player = new PlayerController(dom.video, {
   onTime(ms) {
     updateTimeLabels(ms);
     const now = Date.now();
-    if (ui.current && now - ui.lastResumeAt > 2000) {
+    if (ui.current && now >= ui.resumeGuardUntil && now - ui.lastResumeAt > 2000) {
       ui.lastResumeAt = now;
       store.saveResume(ui.current.id, ms);
     }
@@ -452,8 +454,10 @@ function bindEvents() {
 
   document.addEventListener('keydown', (event) => {
     if (dom.body.dataset.view !== 'spiller') return;
-    const tag = document.activeElement?.tagName;
-    if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;
+    if (event.ctrlKey || event.metaKey || event.altKey) return;
+    const active = document.activeElement;
+    const tag = active?.tagName;
+    if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA' || active?.isContentEditable) return;
     if (event.key === ' ' || event.code === 'Space') {
       event.preventDefault();
       player.toggle();
@@ -464,6 +468,13 @@ function bindEvents() {
     }
   });
 
+  dom.video.addEventListener('seeked', () => {
+    if (!ui.current) return;
+    if (Date.now() < ui.resumeGuardUntil && dom.video.currentTime < 0.5) return;
+    ui.lastResumeAt = Date.now();
+    store.saveResume(ui.current.id, Math.max(0, Math.floor(dom.video.currentTime * 1000)));
+  });
+
   window.addEventListener('beforeunload', () => {
     if (ui.objectUrl) URL.revokeObjectURL(ui.objectUrl);
     if (ui.current) store.saveResume(ui.current.id, dom.video.currentTime * 1000);
@@ -471,10 +482,10 @@ function bindEvents() {
 }
 
 async function init() {
-  ui.sizeStep = Math.min(3, Math.max(0, Number(await store.getSetting('size', 1)) || 0));
-  updateSubtitleControls();
   bindEvents();
   setupAirPlay();
+  ui.sizeStep = Math.min(3, Math.max(0, Number(await store.getSetting('size', 1)) || 0));
+  updateSubtitleControls();
   await renderLibrary();
   if ('serviceWorker' in navigator) {
     navigator.serviceWorker.register('./sw.js').catch(() => {});
