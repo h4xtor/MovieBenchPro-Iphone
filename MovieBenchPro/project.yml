@@ -17,6 +17,8 @@ targets:
       - path: MovieBenchPro
         excludes:
           - "Info.plist"
+      - path: Cast
+      - path: Sub
     dependencies:
       - package: GoogleCast
         product: GoogleCastDynamic
@@ -35,9 +37,12 @@ targets:
       - path: MovieBenchPro
         excludes:
           - "Info.plist"
+      - path: Cast
+      - path: Sub
     # No GoogleCast dependency here: the Cast library requires iOS 16.
     # All code in MovieBenchPro/Cast/ is wrapped in #if canImport(GoogleCast),
-    # so it compiles away in this target.
+    # so it compiles away in this target. CastBridge.swift is unguarded on
+    # purpose: it carries the types the UI needs in both targets.
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: dk.h4xtor.moviebenchpro.legacy
