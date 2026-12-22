@@ -643,6 +643,29 @@ final class PlayerController: ObservableObject {
         state = .connecting
     }
 
+    // Remote stream (HLS/DASH/MP4 from a web page) cast directly to the TV.
+    func castStream(
+        url: URL,
+        title: String,
+        cues: [SubtitleCue],
+        shiftMs: Int,
+        contentTypeOverride: String?
+    ) -> Bool {
+        guard let castModel else { return false }
+        castSessionActive = true
+        player.pause()
+        castModel.loadStream(
+            url: url,
+            title: title,
+            startMs: currentTimeMs,
+            cues: cues,
+            shiftMs: shiftMs,
+            contentTypeOverride: contentTypeOverride
+        )
+        state = .connecting
+        return true
+    }
+
     func stopCasting() {
         castModel?.stop()
         castSessionActive = false

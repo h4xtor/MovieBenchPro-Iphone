@@ -147,7 +147,7 @@ struct CatalogView: View {
                             Button(site.name) {
                                 open(site, url: site.url)
                             }
-                            .accessibilityIdentifier("katalog.recent")
+                            .accessibilityIdentifier("katalog.recents")
                             .foregroundColor(AppColors.text)
                             .padding(.horizontal, 14)
                             .frame(minHeight: 44)
@@ -197,8 +197,9 @@ struct CatalogView: View {
 
     private func mirrorButtons(for site: Site) -> [ActionSheet.Button] {
         var buttons: [ActionSheet.Button] = site.allUrls.enumerated().map { index, url in
-            .default(Text(index == 0 ? "Primær: \(url)" : url)) {
-                open(site, url: url)
+            .default(Text(index == 0 ? "Primær: \(url)" : url).accessibilityIdentifier("katalog.spejl")) {
+                library.pushRecentSite(site.name)
+                onOpenSite(site, url)
             }
         }
         buttons.append(.cancel(Text("Annuller")))
@@ -210,6 +211,7 @@ struct CatalogView: View {
             library.pushRecentSite(site.name)
             onOpenSite(site, url)
         } else {
+            // Sites with mirrors always show the picker first (primary + mirrors).
             mirrorSite = site
         }
     }

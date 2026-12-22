@@ -44,10 +44,15 @@ targets:
           - "Info.plist"
       - path: Cast
       - path: Sub
-    # No GoogleCast dependency here: the Cast library requires iOS 16.
-    # All code in MovieBenchPro/Cast/ is wrapped in #if canImport(GoogleCast),
-    # so it compiles away in this target. CastBridge.swift is unguarded on
-    # purpose: it carries the types the UI needs in both targets.
+    # Google Cast SDK 4.8.4 (dynamic XCFramework, MinimumOSVersion 15.0),
+    # fetched into Vendor/ by CI before `xcodegen generate` — the SPM
+    # manifest of 4.8.4 wrongly requires iOS 16, so the manual download
+    # from dl.google.com is used here. With the framework linked,
+    # #if canImport(GoogleCast) is true, so CastController and
+    # LocalMediaServer compile in this target too.
+    dependencies:
+      - framework: Vendor/GoogleCastSDK/GoogleCast.xcframework
+        embed: true
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: dk.h4xtor.moviebenchpro.legacy
