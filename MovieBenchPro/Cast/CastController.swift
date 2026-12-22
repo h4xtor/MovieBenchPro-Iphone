@@ -21,7 +21,7 @@ import Combine
 import GoogleCast
 
 @MainActor
-public final class CastController: NSObject, CastingControlling {
+public final class CastController: NSObject, CastingControlling, CastingStreamControlling {
 
     // MARK: - Published state (CastingControlling)
 
