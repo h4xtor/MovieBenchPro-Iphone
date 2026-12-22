@@ -38,7 +38,8 @@ public final class CastController: NSObject, CastingControlling {
 
     // MARK: - Constants
 
-    private static let textTrackID: UInt = 1
+    private static let textTrackID: Int = 1
+    private static let defaultReceiverAppID = "CC1AD845"
     private static let maxReconnectAttempts = 3
     private static let reconnectDelaySeconds: UInt64 = 1_500_000_000 // 1.5 s between attempts
     private static let seekConfirmToleranceMs = 3_000
@@ -78,7 +79,7 @@ public final class CastController: NSObject, CastingControlling {
     private var pendingLoad: PendingLoad?
     private var currentMedia: CurrentMedia?
     private var activeContentID: String?
-    private var activeMediaSessionID: UInt?
+    private var activeMediaSessionID: Int?
 
     private var lastStreamPositionSeconds: Double?
     private var positivePositionMoves = 0
@@ -116,8 +117,9 @@ public final class CastController: NSObject, CastingControlling {
     /// GCKCastContext.sharedInstance(); guarded so double setup is harmless.
     private static func configureCastContextIfNeeded() {
         guard !didConfigureCastContext else { return }
-        let options = GCKCastOptions(applicationID: kGCKMediaDefaultReceiverApplicationID)
-        GCKCastContext.setSharedInstanceWithOptions(options)
+        let criteria = GCKDiscoveryCriteria(applicationID: defaultReceiverAppID)
+        let options = GCKCastOptions(discoveryCriteria: criteria)
+        GCKCastContext.setSharedInstanceWith(options)
         didConfigureCastContext = true
     }
 
@@ -144,16 +146,15 @@ public final class CastController: NSObject, CastingControlling {
         isStopping = false
         let manager = discoveryManager
         if !isDiscoveryListenerRegistered {
-            manager.listener = self
+            manager.add(self)
             isDiscoveryListenerRegistered = true
         }
         // Seed from devices the SDK already knows about.
-        gckDevices = manager.devices
+        gckDevices = (0..<manager.deviceCount).map { manager.device(at: $0) }
         rebuildDeviceList()
         // SDK 4.5+ turned automatic scanning off; discovery must be started
-        // explicitly, scoped to receivers for the Default Media Receiver app.
-        let criteria = GCKDiscoveryCriteria(applicationID: kGCKMediaDefaultReceiverApplicationID)
-        manager.startDiscovery(withCriteria: criteria)
+        // explicitly using the criteria configured on GCKCastOptions.
+        manager.startDiscovery()
     }
 
     public func stopDiscovery() {
@@ -272,31 +273,35 @@ public final class CastController: NSObject, CastingControlling {
     /// from the session-started callback instead.
     private func queueLoadIfPossible(autoplay: Bool = true) {
         guard let media = currentMedia, let client = activeMediaClient else { return }
-        let information = buildMediaInformation(media: media, autoplay: autoplay)
+        let information = buildMediaInformation(media: media)
+        let options = GCKMediaLoadOptions()
+        options.autoplay = autoplay
         activeContentID = media.contentID
         state = .loading
-        client.loadMedia(information)
+        client.loadMedia(information, with: options)
     }
 
-    private func buildMediaInformation(media: CurrentMedia, autoplay: Bool) -> GCKMediaInformation {
+    private func buildMediaInformation(media: CurrentMedia) -> GCKMediaInformation {
         let builder = GCKMediaInformationBuilder(contentID: media.contentID)
         builder.streamType = .buffered
         builder.contentType = media.contentType
-        builder.autoplayEnabled = autoplay
 
         let metadata = GCKMediaMetadata(metadataType: .movie)
         metadata.setString(media.title, forKey: kGCKMetadataKeyTitle)
         builder.metadata = metadata
 
-        if let subtitleURL = media.subtitleURL {
-            let trackBuilder = GCKMediaTrackBuilder(identifier: Self.textTrackID)
-            trackBuilder.contentIdentifier = subtitleURL.absoluteString
-            trackBuilder.contentType = "text/vtt"
-            trackBuilder.type = .text
-            trackBuilder.subtype = .subtitles
-            trackBuilder.name = "Dansk"
-            trackBuilder.languageCode = "da"
-            builder.mediaTracks = [trackBuilder.build()]
+        if let subtitleURL = media.subtitleURL,
+           let track = GCKMediaTrack(
+               identifier: Self.textTrackID,
+               contentIdentifier: subtitleURL.absoluteString,
+               contentType: "text/vtt",
+               type: .text,
+               textSubtype: .subtitles,
+               name: "Dansk",
+               languageCode: "da",
+               customData: nil
+           ) {
+            builder.mediaTracks = [track]
         }
         return builder.build()
     }
@@ -335,8 +340,9 @@ public final class CastController: NSObject, CastingControlling {
         }
 
         let options = GCKMediaSeekOptions()
-        options.resumeState = wasPaused ? .paused : .playing
-        client.seek(toTimeInterval: TimeInterval(targetMs) / 1000.0, options: options)
+        options.interval = TimeInterval(targetMs) / 1000.0
+        options.resumeState = wasPaused ? .pause : .play
+        client.seek(with: options)
 
         seekTimeoutTask?.cancel()
         seekTimeoutTask = Task { @MainActor [weak self] in
@@ -383,10 +389,10 @@ public final class CastController: NSObject, CastingControlling {
             client.remove(self)
             activeMediaClient = nil
         }
-        sessionManager.endSessionAndStopApplication()
+        sessionManager.endSessionAndStopCasting(true)
         unregisterSessionListener()
         if isDiscoveryListenerRegistered {
-            discoveryManager.listener = nil
+            discoveryManager.remove(self)
             isDiscoveryListenerRegistered = false
         }
         discoveryManager.stopDiscovery()
@@ -589,7 +595,7 @@ extension CastController: GCKSessionManagerListener {
     }
 
     public func sessionManager(_ manager: GCKSessionManager, didSuspend session: GCKSession, with reason: GCKConnectionSuspendReason) {
-        guard !isStopping, reason == .connectionLost else { return }
+        guard !isStopping, reason == .networkError || reason == .networkNotReachable else { return }
         if case .error = state { return }
         captureWasPlayingBeforeDisconnect()
         state = .reconnecting
@@ -620,15 +626,16 @@ extension CastController: GCKRemoteMediaClientListener {
 
         lastPlayerState = status.playerState
         trackTVPosition(seconds: status.streamPosition)
-        if status.streamDuration.isFinite && status.streamDuration > 0 {
-            durationMs = Int((status.streamDuration * 1000).rounded())
+        let streamDuration = status.mediaInformation?.streamDuration ?? 0
+        if streamDuration.isFinite && streamDuration > 0 {
+            durationMs = Int((streamDuration * 1000).rounded())
         }
 
         // Subtitle truth comes from the TV only: the track ID must be present
         // in activeTrackIDs. Requesting a track never sets this flag.
-        let activeTrackIDs = Set(status.activeTrackIDs.map { $0.intValue })
+        let activeTrackIDs = Set((status.activeTrackIDs ?? []).map { $0.intValue })
         isSubtitleActive = currentMedia?.subtitleURL != nil
-            && activeTrackIDs.contains(Int(Self.textTrackID))
+            && activeTrackIDs.contains(Self.textTrackID)
 
         // First live status after a load: request the subtitle track once,
         // and honour an initial start position with a single seek.
