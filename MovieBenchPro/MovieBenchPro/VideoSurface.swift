@@ -1,4 +1,4 @@
-import AVFoundation
+﻿import AVFoundation
 import AVKit
 import SwiftUI
 import UIKit
@@ -44,9 +44,8 @@ struct VideoSurface: UIViewRepresentable {
         uiView.playerLayer?.videoGravity = .resizeAspect
     }
 
-    static func dismantleUIView(_ uiView: PlayerUIView, coordinator: Coordinator) -> Bool {
+    static func dismantleUIView(_ uiView: PlayerUIView, coordinator: Coordinator) {
         // Keep the shared view alive; it moves between layouts.
-        false
     }
 }
 
@@ -81,9 +80,10 @@ final class PictureInPictureManager: NSObject, ObservableObject, AVPictureInPict
     init(playerLayer: AVPlayerLayer?) {
         super.init()
         if let playerLayer, AVPictureInPictureController.isPictureInPictureSupported() {
-            let created = AVPictureInPictureController(playerLayer: playerLayer)
-            created.delegate = self
-            controller = created
+            if let created = AVPictureInPictureController(playerLayer: playerLayer) {
+                created.delegate = self
+                controller = created
+            }
         }
     }
 
@@ -96,13 +96,13 @@ final class PictureInPictureManager: NSObject, ObservableObject, AVPictureInPict
         }
     }
 
-    func pictureInPictureControllerDidStartPictureInPicture(ctrl: AVPictureInPictureController) {
+    func pictureInPictureControllerDidStartPictureInPicture(_ pictureInPictureController: AVPictureInPictureController) {
         Task { @MainActor [weak self] in
             self?.isActive = true
         }
     }
 
-    func pictureInPictureControllerDidStopPictureInPicture(ctrl: AVPictureInPictureController) {
+    func pictureInPictureControllerDidStopPictureInPicture(_ pictureInPictureController: AVPictureInPictureController) {
         Task { @MainActor [weak self] in
             self?.isActive = false
         }

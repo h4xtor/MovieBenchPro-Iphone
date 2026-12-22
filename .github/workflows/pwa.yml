@@ -22,14 +22,46 @@ permissions:
   contents: read
 
 jobs:
+  fixtures:
+    name: Generér testklip
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Kontrollér ffmpeg
+        run: |
+          command -v ffmpeg || sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+          ffmpeg -version | head -n 1
+
+      - name: Generér
+        run: |
+          chmod +x fixtures/generer.sh
+          ./fixtures/generer.sh
+          ls -la fixtures/
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fixtures
+          path: fixtures/
+          if-no-files-found: error
+          retention-days: 7
+
   # Playwrights WebKit på Linux. Erstatter ikke en prøve i rigtig Safari.
   test:
     name: Playwright WebKit
+    needs: fixtures
     runs-on: ubuntu-latest
     timeout-minutes: 20
 
     steps:
       - uses: actions/checkout@v4
+
+      - name: Hent testklip
+        uses: actions/download-artifact@v4
+        with:
+          name: fixtures
+          path: fixtures
 
       - uses: actions/setup-node@v4
         with:

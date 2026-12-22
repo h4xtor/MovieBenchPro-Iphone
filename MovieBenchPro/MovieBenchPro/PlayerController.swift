@@ -1,4 +1,4 @@
-import AVFoundation
+﻿import AVFoundation
 import Combine
 import Foundation
 
@@ -191,8 +191,10 @@ final class PlayerController: ObservableObject {
         durationMs = 0
 
         var timeline = subtitleTimeline
-        timeline.cues = []
-        timeline.isEnabled = true
+        if !preserveReconnectAttempts {
+            timeline.cues = []
+            timeline.isEnabled = true
+        }
         timeline.shiftMs = max(-60_000, min(60_000, subtitleShiftMs))
         subtitleTimeline = timeline
 
@@ -281,7 +283,7 @@ final class PlayerController: ObservableObject {
         switch changedItem.status {
         case .readyToPlay:
             reconnectAttempts = 0
-            if let duration = milliseconds(from: changedItem.duration), duration > 0 {
+            if let duration = Self.milliseconds(from: changedItem.duration), duration > 0 {
                 durationMs = duration
             }
             // A saved position at the very end means the video finished.
@@ -392,6 +394,7 @@ final class PlayerController: ObservableObject {
             castModel?.pause()
             return
         }
+        pendingAutoplay = false
         player.pause()
         if item != nil {
             state = .paused
@@ -485,10 +488,10 @@ final class PlayerController: ObservableObject {
 
         guard let currentItem = item else { return }
         let now = player.currentTime()
-        if let ms = milliseconds(from: now) {
+        if let ms = Self.milliseconds(from: now) {
             currentTimeMs = ms
         }
-        if let duration = milliseconds(from: currentItem.duration), duration > 0 {
+        if let duration = Self.milliseconds(from: currentItem.duration), duration > 0 {
             durationMs = duration
         }
         updateActiveSubtitle()

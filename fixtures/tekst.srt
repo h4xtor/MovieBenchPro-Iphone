@@ -1,0 +1,240 @@
+1
+00:00:00,000 --> 00:00:01,000
+Sekund nul. Vi starter roligt.
+
+2
+00:00:01,000 --> 00:00:02,000
+Et sekund. Øjnene åbner sig.
+
+3
+00:00:02,000 --> 00:00:03,000
+To sekunder. Ægget er blødt.
+
+4
+00:00:03,000 --> 00:00:04,000
+Tre sekunder. Åen løber stille.
+
+5
+00:00:04,000 --> 00:00:05,000
+Fire sekunder. Øen sover endnu.
+
+6
+00:00:05,000 --> 00:00:06,000
+Fem sekunder. Æblerne er sure.
+
+7
+00:00:06,000 --> 00:00:07,000
+Seks sekunder. Årstiden skifter.
+
+8
+00:00:07,000 --> 00:00:08,000
+Syv sekunder. Ørnen flyver højt.
+
+9
+00:00:08,000 --> 00:00:09,000
+Otte sekunder. Ærterne er grønne.
+
+10
+00:00:09,000 --> 00:00:10,000
+Ni sekunder. Ånden er rolig.
+
+11
+00:00:10,000 --> 00:00:11,000
+Ti sekunder. Østen er lys.
+
+12
+00:00:11,000 --> 00:00:12,000
+Elleve sekunder. Ændringen er sket.
+
+13
+00:00:12,000 --> 00:00:13,000
+Tolv sekunder. Åen spejler skyer.
+
+14
+00:00:13,000 --> 00:00:14,000
+Tretten sekunder. Øjnene følger uret.
+
+15
+00:00:14,000 --> 00:00:15,000
+Fjorten sekunder. Æsken er lukket.
+
+16
+00:00:15,000 --> 00:00:16,000
+Femten sekunder. Åbent vindue.
+
+17
+00:00:16,000 --> 00:00:17,000
+Seksten sekunder. Ørkenen er tør.
+
+18
+00:00:17,000 --> 00:00:18,000
+Sytten sekunder. Ægget er kogt.
+
+19
+00:00:18,000 --> 00:00:19,000
+Atten sekunder. Årsagen er klar.
+
+20
+00:00:19,000 --> 00:00:20,000
+Nitten sekunder. Øvelse gør mester.
+
+21
+00:00:20,000 --> 00:00:21,000
+Tyve sekunder. Ærlig tale.
+
+22
+00:00:21,000 --> 00:00:22,000
+Enogtyve sekunder. Ånden letter.
+
+23
+00:00:22,000 --> 00:00:23,000
+Toogtyve sekunder. Ønsket går i opfyldelse.
+
+24
+00:00:23,000 --> 00:00:24,000
+Treogtyve sekunder. Ændringer sker.
+
+25
+00:00:24,000 --> 00:00:25,000
+Fireogtyve sekunder. Åbningen er fri.
+
+26
+00:00:25,000 --> 00:00:26,000
+Femogtyve sekunder. Øjeblikket er nu.
+
+27
+00:00:26,000 --> 00:00:27,000
+Seksogtyve sekunder. Æblet er rødt.
+
+28
+00:00:27,000 --> 00:00:28,000
+Syvogtyve sekunder. Åen er dyb.
+
+29
+00:00:28,000 --> 00:00:29,000
+Otteogtyve sekunder. Øen er stille.
+
+30
+00:00:29,000 --> 00:00:30,000
+Niogtyve sekunder. Ærterne koger.
+
+31
+00:00:30,000 --> 00:00:31,000
+Tredive sekunder. Årstiden er dansk.
+
+32
+00:00:31,000 --> 00:00:32,000
+Enogtredive sekunder. Øjnene smiler.
+
+33
+00:00:32,000 --> 00:00:33,000
+Toogtredive sekunder. Æsken er tung.
+
+34
+00:00:33,000 --> 00:00:34,000
+Treogtredive sekunder. Åbningen venter.
+
+35
+00:00:34,000 --> 00:00:35,000
+Fireogtredive sekunder. Ørnen lander.
+
+36
+00:00:35,000 --> 00:00:36,000
+Femogtredive sekunder. Æblet falder.
+
+37
+00:00:36,000 --> 00:00:37,000
+Seksogtredive sekunder. Åen glider forbi.
+
+38
+00:00:37,000 --> 00:00:38,000
+Syvogtredive sekunder. Øen kalder.
+
+39
+00:00:38,000 --> 00:00:39,000
+Otteogtredive sekunder. Ærlighed varer.
+
+40
+00:00:39,000 --> 00:00:40,000
+Niogtredive sekunder. Ånden er fri.
+
+41
+00:00:40,000 --> 00:00:41,000
+Fyrre sekunder. Øjeblikket holder.
+
+42
+00:00:41,000 --> 00:00:42,000
+Enogfyrre sekunder. Ændringen kommer.
+
+43
+00:00:42,000 --> 00:00:43,000
+Toogfyrre sekunder. Åen er kold.
+
+44
+00:00:43,000 --> 00:00:44,000
+Treogfyrre sekunder. Østen bliver rød.
+
+45
+00:00:44,000 --> 00:00:45,000
+Fireogfyrre sekunder. Ægget er blødt.
+
+46
+00:00:45,000 --> 00:00:46,000
+Femogfyrre sekunder. Åbent landskab.
+
+47
+00:00:46,000 --> 00:00:47,000
+Seksogfyrre sekunder. Øjnene hviler.
+
+48
+00:00:47,000 --> 00:00:48,000
+Syvogfyrre sekunder. Æsken er tom.
+
+49
+00:00:48,000 --> 00:00:49,000
+Otteogfyrre sekunder. Årstiden går.
+
+50
+00:00:49,000 --> 00:00:50,000
+Niogfyrre sekunder. Øen sover.
+
+51
+00:00:50,000 --> 00:00:51,000
+Halvtreds sekunder. Æblerne modner.
+
+52
+00:00:51,000 --> 00:00:52,000
+Enoghalvtreds sekunder. Åen løber.
+
+53
+00:00:52,000 --> 00:00:53,000
+Tooghalvtreds sekunder. Ørnen svæver.
+
+54
+00:00:53,000 --> 00:00:54,000
+Treoghalvtreds sekunder. Ændringen består.
+
+55
+00:00:54,000 --> 00:00:55,000
+Fireoghalvtreds sekunder. Ånden samler sig.
+
+56
+00:00:55,000 --> 00:00:56,000
+Femoghalvtreds sekunder. Øjnene lukkes.
+
+57
+00:00:56,000 --> 00:00:57,000
+Seksoghalvtreds sekunder. Ægget er spist.
+
+58
+00:00:57,000 --> 00:00:58,000
+Syvoghalvtreds sekunder. Åen er stille.
+
+59
+00:00:58,000 --> 00:00:59,000
+Otteoghalvtreds sekunder. Øen er mørk.
+
+60
+00:00:59,000 --> 00:01:00,000
+Nioghalvtreds sekunder. Året er omme.
+
