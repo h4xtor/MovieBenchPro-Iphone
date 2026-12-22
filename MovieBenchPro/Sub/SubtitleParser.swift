@@ -99,7 +99,11 @@ public enum SubtitleParser {
 
         // WebVTT structural blocks carry no cue text.
         if upper.hasPrefix("WEBVTT") { return nil }
-        if upper.hasPrefix("NOTE") { return nil }
+        // NOTE alone or followed by a space/tab is a comment block; an
+        // identifier like NOTEBOOK is a cue id and must fall through.
+        if upper == "NOTE" || upper.hasPrefix("NOTE ") || upper.hasPrefix("NOTE\t") {
+            return nil
+        }
         if upper.hasPrefix("STYLE") { return nil }
         if upper.hasPrefix("REGION") { return nil }
 

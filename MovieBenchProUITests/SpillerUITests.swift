@@ -122,19 +122,26 @@ final class SpillerUITests: UITestBase {
         openPlayer()
         waitForStatus("Afspiller")
 
-        // Start from portrait so the rotation into fullscreen is unambiguous.
-        applyOrientation(.portrait)
-        XCTAssertTrue(waitForWindowOrientation(.portrait, timeout: 5),
-                      "kunne ikke stå i stående format inden fuldskærm")
+        // Inline-layoutet har "Luk" (luk afspilleren) og en fuldskærmsknap med
+        // labelen "Fuldskærm". Fuldskærm skifter layout, ikke skærmretning.
+        let close = app.buttons["Luk"]
+        XCTAssertTrue(close.waitForExistence(timeout: 5),
+                      "inline-layoutet skal have Luk-knappen")
 
+        let fullscreen = waitFor("spiller.fuldskaerm")
+        XCTAssertEqual(fullscreen.label, "Fuldskærm")
+
+        fullscreen.tap()
+        waitUntil("fuldskærm overtager layoutet") {
+            !close.exists && self.element("spiller.fuldskaerm").label == "Luk fuldskærm"
+        }
+
+        // Tilbage-knappen i fuldskærm hedder "Luk fuldskærm" og har samme id.
         waitFor("spiller.fuldskaerm").tap()
-        XCTAssertTrue(waitForWindowOrientation(.landscape, timeout: 10),
-                      "fuldskærm roterede ikke til liggende")
-
-        let exit = waitFor("spiller.fuldskaerm", timeout: 10)
-        exit.tap()
-        XCTAssertTrue(waitForWindowOrientation(.portrait, timeout: 10),
-                      "fuldskærm lukkede ikke tilbage til stående")
+        waitUntil("tilbage til inline-layoutet") {
+            close.waitForExistence(timeout: 1)
+                && self.element("spiller.fuldskaerm").label == "Fuldskærm"
+        }
 
         waitFor("skaerm.spiller", timeout: 10)
     }
