@@ -144,6 +144,7 @@ public final class CastController: NSObject, CastingControlling {
     public func startDiscovery() {
         Self.configureCastContextIfNeeded()
         isStopping = false
+        registerSessionListener()
         let manager = discoveryManager
         if !isDiscoveryListenerRegistered {
             manager.add(self)

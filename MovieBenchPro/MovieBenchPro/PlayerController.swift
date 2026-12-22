@@ -19,9 +19,9 @@ enum PlaybackState: Equatable {
         case .idle:
             return "Klar"
         case .connecting:
-            return "Forbinderâ€¦"
+            return "Forbinder…"
         case .loading:
-            return "IndlÃ¦serâ€¦"
+            return "Indlæser…"
         case .playing:
             return "Afspiller"
         case .paused:
@@ -29,7 +29,7 @@ enum PlaybackState: Equatable {
         case .seeking:
             return "Spoler"
         case .reconnecting:
-            return "Genforbinderâ€¦"
+            return "Genforbinder…"
         case .stopped:
             return "Stoppet"
         case .error:
@@ -191,8 +191,10 @@ final class PlayerController: ObservableObject {
         durationMs = 0
 
         var timeline = subtitleTimeline
-        timeline.cues = []
-        timeline.isEnabled = true
+        if !preserveReconnectAttempts {
+            timeline.cues = []
+            timeline.isEnabled = true
+        }
         timeline.shiftMs = max(-60_000, min(60_000, subtitleShiftMs))
         subtitleTimeline = timeline
 
@@ -392,6 +394,7 @@ final class PlayerController: ObservableObject {
             castModel?.pause()
             return
         }
+        pendingAutoplay = false
         player.pause()
         if item != nil {
             state = .paused

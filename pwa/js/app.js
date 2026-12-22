@@ -34,7 +34,7 @@ const dom = {
   tilbage30: $('tilbage30'),
   frem30: $('frem30'),
   favoritKnap: $('favorit-knap'),
-  fuldskærm: $('fuldskaerm'),
+  fuldskaerm: $('fuldskaerm'),
   airplay: $('airplay'),
   tidslinje: $('tidslinje'),
   tidNu: $('tid-nu'),
@@ -378,7 +378,6 @@ function bindEvents() {
   dom.tekstImport.addEventListener('click', () => dom.tekstFil.click());
   dom.tekstFil.addEventListener('change', async () => {
     const file = dom.tekstFil.files?.[0];
-    dom.tekstFil.value = '';
     if (!file) return;
     try {
       const buffer = await file.arrayBuffer();
@@ -393,6 +392,8 @@ function bindEvents() {
       updateSubtitleControls();
       const code = error?.message === 'subtitleEmpty' ? 'subtitleEmpty' : 'subtitleUnreadable';
       dom.tekstBesked.textContent = errorText(code);
+    } finally {
+      dom.tekstFil.value = '';
     }
   });
 

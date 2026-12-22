@@ -286,12 +286,12 @@ final class LocalMediaServer {
     private func handleRequest(_ requestText: String, on connection: NWConnection, id: UUID) {
         let lines = requestText.components(separatedBy: "\r\n")
         guard let requestLine = lines.first else {
-            finish(connection, id: id, statusLine: "HTTP/1.1 400 Bad Request")
+            finish(connection: connection, id: id, statusLine: "HTTP/1.1 400 Bad Request")
             return
         }
         let parts = requestLine.split(separator: " ")
         guard parts.count >= 2 else {
-            finish(connection, id: id, statusLine: "HTTP/1.1 400 Bad Request")
+            finish(connection: connection, id: id, statusLine: "HTTP/1.1 400 Bad Request")
             return
         }
         let method = parts[0].uppercased()
@@ -307,7 +307,7 @@ final class LocalMediaServer {
         }
 
         guard method == "GET" || method == "HEAD" else {
-            finish(connection, id: id, statusLine: "HTTP/1.1 405 Method Not Allowed")
+            finish(connection: connection, id: id, statusLine: "HTTP/1.1 405 Method Not Allowed")
             return
         }
         let isHead = method == "HEAD"
@@ -317,17 +317,17 @@ final class LocalMediaServer {
         } else if path == "/subs.vtt" {
             serveSubtitles(on: connection, id: id, isHead: isHead)
         } else {
-            finish(connection, id: id, statusLine: "HTTP/1.1 404 Not Found")
+            finish(connection: connection, id: id, statusLine: "HTTP/1.1 404 Not Found")
         }
     }
 
     private func serveMedia(on connection: NWConnection, id: UUID, rangeHeader: String?, isHead: Bool) {
         guard let fileURL else {
-            finish(connection, id: id, statusLine: "HTTP/1.1 404 Not Found")
+            finish(connection: connection, id: id, statusLine: "HTTP/1.1 404 Not Found")
             return
         }
         guard FileManager.default.fileExists(atPath: fileURL.path) else {
-            finish(connection, id: id, statusLine: "HTTP/1.1 404 Not Found")
+            finish(connection: connection, id: id, statusLine: "HTTP/1.1 404 Not Found")
             return
         }
         let size = fileSize(of: fileURL)
@@ -415,7 +415,7 @@ final class LocalMediaServer {
 
     private func serveSubtitles(on connection: NWConnection, id: UUID, isHead: Bool) {
         guard let subtitleData else {
-            finish(connection, id: id, statusLine: "HTTP/1.1 404 Not Found")
+            finish(connection: connection, id: id, statusLine: "HTTP/1.1 404 Not Found")
             return
         }
         let header = httpHeader(
