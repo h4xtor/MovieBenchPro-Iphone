@@ -483,7 +483,19 @@ final class PlayerController: ObservableObject {
     // Called four times per second from the player view timer.
     func tick() {
         if isCastingActive {
-            if castModel?.state == .playing {
+            // Trust the receiver-confirmed position, not a local +250 ms
+            // clock: CastSessionModel polls CastController.currentPositionMs.
+            if let model = castModel {
+                let confirmed = model.currentPositionMs
+                // Until the TV confirms movement, the pending seek target
+                // (set by seek) is shown; after that, the TV position wins.
+                if model.hasStartedOnTV {
+                    currentTimeMs = confirmed
+                }
+                if durationMs > 0 && currentTimeMs > durationMs {
+                    currentTimeMs = durationMs
+                }
+            } else if castModel?.state == .playing {
                 currentTimeMs += 250
                 if durationMs > 0 && currentTimeMs > durationMs {
                     currentTimeMs = durationMs
