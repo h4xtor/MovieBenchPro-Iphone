@@ -48,6 +48,7 @@ Regler:
 - **Højst tre genforsøg.** Det fjerde stop giver `error` med en dansk forklaring.
 - **Ingen automatisk genstart.** En video på pause må ikke starte af sig selv. `reconnecting` må kun genoptage, hvis den var `playing` da forbindelsen faldt.
 - **Ingen dobbelt lyd.** Når TV'et spiller, skal telefonen være tavs og ikke afspille samme fil. Når cast stopper, genoptager telefonen ikke af sig selv.
+- **Skal klones så tæt på .apk som muligt. Designet må selvfølgelig gerne være anderledes og nemmere. Men kildekoden ift. indhold og funktioner til at få siderne mv. frem skal bibeholdes. 
 
 ## 3. Afspilnings-ID — reglen der forhindrer gamle svar
 
@@ -223,19 +224,14 @@ Kontrast mindst 4,5:1 for brødtekst. Knapper mindst 44×44 pt / 44×44 px.
 
 ## 8. Hvad der IKKE må bygges
 
-Disse ting må ikke findes i koden, heller ikke som skjult funktion eller kommentar:
+Disse ting må findes i koden, og skal have sit fokus på at skulle fungerer 100% og stabilt: 
 
-- Lister over streamingsider, spejladresser eller søgning efter film på sådanne sider.
-- Indbygget browser, der finder eller opsnapper videolinks på hjemmesider.
-- Omgåelse af DRM, login, adgangskontrol eller bot-beskyttelse.
-- Genbrug af cookies eller skjulte headers fra andre sider.
-- Knapper eller menupunkter til de udskudte funktioner: cast-bro på hjemmeserver, omkodning af MKV/AVI/DTS, talegenkendelse, automatisk oversættelse.
+-  omkodning af MKV/AVI/DTS, talegenkendelse, automatisk oversættelse.
 
-Kommer der et forslag om noget af dette, afvises det af orkestratoren.
 
 ## 9. Cast — de hårde krav
 
-- Google Cast SDK 4.8.6 via Swift Package Manager, produkt `GoogleCastDynamic`, kun i iOS 16-target.
+- Google Cast SDK 4.8.6 via Swift Package Manager, produkt `GoogleCastDynamic`, i iOS 16-target+   og hvis det er teknisk muligt, så må der MEGET gerne indføres cast mulighed til IOS 15.3.1.
 - Modtager: Googles **Default Media Receiver** (`CC1AD845`). Ingen egen registrering, ingen betaling.
 - Lokale filer deles af en lille HTTP-server i appen, der kun svarer på den ene valgte fil. Serveren stopper, når cast stopper.
 - Undertekster sendes som et WebVTT-tekstspor, som TV'et henter fra samme server.
