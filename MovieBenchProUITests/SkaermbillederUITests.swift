@@ -24,11 +24,17 @@ final class SkaermbillederUITests: UITestBase {
             prepare()
 
             // Explicit device rotation from inside the test; CI cannot pass
-            // environment variables into the simulator.
-            XCUIDevice.shared.orientation =
-                orientation == .portrait ? .portrait : .landscapeLeft
-            XCTAssertTrue(waitForWindowOrientation(orientation, timeout: 10),
+            // environment variables into the simulator. `rotate` retries and
+            // waits up to 10 s per attempt, so a slow simulator does not fail
+            // the screenshot run.
+            XCTAssertTrue(rotate(to: orientation),
                           "skærmen ville ikke rotere til \(orientation.rawValue)")
+            // Rotation can briefly swap accessibility frames; wait for the
+            // screen element to be laid out in the new orientation.
+            waitUntil("skærmen er på plads efter rotation", timeout: 5) {
+                let frame = self.app.windows.firstMatch.frame
+                return (orientation == .portrait) == (frame.height >= frame.width)
+            }
             settle()
             attachScreenshot(screen, orientation: orientation)
         }

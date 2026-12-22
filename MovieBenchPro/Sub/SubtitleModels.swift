@@ -44,13 +44,34 @@ public struct SubtitleTimeline: Equatable {
     /// The text to show at `ms` of the media, or nil when nothing is active.
     /// A cue covers `[startMs, endMs)` after the shift is applied, so at an
     /// exact boundary the next cue wins and a gap shows nothing.
+    ///
+    /// The cues do not have to be sorted: every cue is checked, and when two
+    /// overlap the one that started first wins (ties keep file order). That is
+    /// the same cue a sorted list would return, so the result never depends on
+    /// how the parser ordered the blocks.
+    ///
+    /// The subtraction is overflow-safe so an extreme `shiftMs` yields nil
+    /// instead of trapping.
     public func activeText(atMs ms: Int) -> String? {
         guard isEnabled, !cues.isEmpty else { return nil }
-        let effective = ms - shiftMs
-        for cue in cues {
-            if effective < cue.startMs { break }
-            if effective < cue.endMs { return cue.text }
+
+        let (difference, overflow) = ms.subtractingReportingOverflow(shiftMs)
+        let effective: Int
+        if overflow {
+            // ms - shiftMs fell below Int.min or above Int.max.
+            effective = shiftMs > 0 ? Int.min : Int.max
+        } else {
+            effective = difference
         }
-        return nil
+
+        var best: SubtitleCue?
+        for cue in cues where effective >= cue.startMs && effective < cue.endMs {
+            if let current = best {
+                if cue.startMs < current.startMs { best = cue }
+            } else {
+                best = cue
+            }
+        }
+        return best?.text
     }
 }

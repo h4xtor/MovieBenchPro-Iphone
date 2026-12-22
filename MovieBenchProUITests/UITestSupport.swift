@@ -41,12 +41,24 @@ class UITestBase: XCTestCase {
     /// Both orientations, in the order every screenshot test uses.
     static let allOrientations: [Orientation] = [.portrait, .landscape]
 
+    /// Rotates the simulator and waits until the app window has really taken
+    /// the new shape. A slow simulator can miss the first request, so the
+    /// rotation is re-sent up to `attempts` times before giving up.
+    @discardableResult
+    func rotate(to orientation: Orientation, attempts: Int = 3, timeout: TimeInterval = 10) -> Bool {
+        for _ in 0..<attempts {
+            // Landscape uses the left variant because the right one is not
+            // available on every iPad multitasking size.
+            XCUIDevice.shared.orientation = orientation == .portrait ? .portrait : .landscapeLeft
+            if waitForWindowOrientation(orientation, timeout: timeout) { return true }
+        }
+        return false
+    }
+
+    /// Best-effort rotation during launch; screenshot tests call `rotate`
+    /// and assert so a stuck simulator fails with a clear message.
     func applyOrientation(_ orientation: Orientation) {
-        // XCUIDevice drives the simulator's real rotation, which is what the app
-        // lays out for. Landscape uses the left variant because the right one
-        // is not available on every iPad multitasking size.
-        XCUIDevice.shared.orientation = orientation == .portrait ? .portrait : .landscapeLeft
-        waitForWindowOrientation(orientation)
+        rotate(to: orientation)
     }
 
     /// Blocks until the app window is actually wider or taller than it is.
