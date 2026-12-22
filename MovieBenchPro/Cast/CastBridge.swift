@@ -41,6 +41,16 @@ public protocol CastingControlling: AnyObject, ObservableObject {
     func stop()
 }
 
+/// Optional extra surface for captured remote streams (HLS/MP4/MOV/WEBM/MKV
+/// picked up by WebPlayerView). Kept OUT of CastingControlling so the 4c
+/// contract stays unchanged; callers that need it use
+/// CastAvailability.makeStreamCapable(). The concrete CastController conforms
+/// to both protocols. In the iOS 15 target makeStreamCapable() is nil.
+@MainActor
+public protocol CastingStreamControlling: AnyObject {
+    func loadStream(url: URL, title: String, startMs: Int, cues: [SubtitleCue], shiftMs: Int, contentTypeOverride: String?)
+}
+
 enum CastAvailability {
 #if canImport(GoogleCast)
     static var isSupported: Bool { true }
@@ -48,8 +58,12 @@ enum CastAvailability {
     /// shared GCKCastContext with the Default Media Receiver application ID,
     /// so callers must not touch GCKCastContext.sharedInstance() before this.
     @MainActor static func make() -> (any CastingControlling)? { CastController() }
+    /// Creates the stream-capable controller (CastController conforms to both
+    /// protocols, so this is the same concrete type as make()).
+    @MainActor static func makeStreamCapable() -> (any CastingStreamControlling)? { CastController() }
 #else
     static var isSupported: Bool { false }
     @MainActor static func make() -> (any CastingControlling)? { nil }
+    @MainActor static func makeStreamCapable() -> (any CastingStreamControlling)? { nil }
 #endif
 }
