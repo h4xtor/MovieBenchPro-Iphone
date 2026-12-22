@@ -2,6 +2,7 @@ import { UI, errorText, formatClock, stateText } from './strings.js';
 import { PlayerController } from './player.js';
 import * as subtitles from './subtitles.js';
 import * as store from './store.js';
+import * as catalog from './catalog.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -15,6 +16,13 @@ const EXTENSION_MIME = {
 
 const dom = {
   body: document.body,
+  navKatalog: $('nav-katalog'),
+  katalogSoeg: $('katalog-soeg'),
+  katalogListe: $('katalog-liste'),
+  katalogTom: $('katalog-tom'),
+  katalogRecentSektion: $('katalog-recent-sektion'),
+  katalogRecent: $('katalog-recent'),
+  katalogTilLink: $('katalog-til-link'),
   navBibliotek: $('nav-bibliotek'),
   navIndstillinger: $('nav-indstillinger'),
   videoFil: $('video-fil'),
@@ -94,8 +102,10 @@ function mimeForFile(file) {
 
 function setView(view) {
   dom.body.dataset.view = view;
-  dom.navBibliotek.classList.toggle('aktiv', view !== 'indstillinger');
+  dom.navKatalog?.classList.toggle('aktiv', view === 'katalog');
+  dom.navBibliotek.classList.toggle('aktiv', view !== 'indstillinger' && view !== 'katalog');
   dom.navIndstillinger.classList.toggle('aktiv', view === 'indstillinger');
+  if (view === 'katalog') renderCatalog();
 }
 
 function showImportError(message) {
@@ -178,10 +188,9 @@ async function preparePlayback({ id, title, src, kind, file = null, mime = '' })
   clearPlayerError();
   clearImportError();
   resetSubtitlesForLoad();
-  if (ui.objectUrl) {
-    URL.revokeObjectURL(ui.objectUrl);
-    ui.objectUrl = null;
-  }
+  const previous = ui.objectUrl;
+  ui.objectUrl = kind === 'file' ? src : null;
+  if (previous && previous !== src) URL.revokeObjectURL(previous);
   ui.current = { id, title, src, kind, mime };
   ui.currentFile = file;
   ui.durationSeconds = 0;
@@ -219,7 +228,6 @@ async function openFile(file) {
   const id = fileId(file);
   const mime = mimeForFile(file);
   const url = URL.createObjectURL(file);
-  ui.objectUrl = url;
   await preparePlayback({ id, title: file.name, src: url, kind: 'file', file, mime });
 }
 
@@ -322,7 +330,108 @@ function setupAirPlay() {
   });
 }
 
+// --- Catalogue (mirrors the Android drawer) ---
+
+function catalogSiteCard(siteEntry) {
+  const card = document.createElement('div');
+  card.className = 'katalog-kort';
+  card.dataset.testid = 'katalog.side';
+  const name = document.createElement('div');
+  name.className = 'katalog-navn';
+  name.textContent = siteEntry.name;
+  const note = document.createElement('div');
+  note.className = 'katalog-note-lille';
+  note.textContent = siteEntry.note || '';
+  card.append(name, note);
+  if ((siteEntry.mirrors || []).length > 0) {
+    const badge = document.createElement('div');
+    badge.className = 'katalog-spejl-badge';
+    badge.textContent = `${(siteEntry.mirrors || []).length} spejl${
+      (siteEntry.mirrors || []).length === 1 ? '' : 'e'
+    }`;
+    card.append(badge);
+  }
+  card.addEventListener('click', () => openCatalogSite(siteEntry));
+  return card;
+}
+
+async function renderCatalog() {
+  if (!dom.katalogListe) return;
+  const query = dom.katalogSoeg?.value || '';
+  const rows = catalog.filterSites(query);
+  dom.katalogListe.replaceChildren();
+  let visibleSites = 0;
+  for (const row of rows) {
+    if (row.header) {
+      const head = document.createElement('div');
+      head.className = 'katalog-sektion';
+      head.textContent = row.header;
+      dom.katalogListe.append(head);
+    } else {
+      visibleSites += 1;
+      dom.katalogListe.append(catalogSiteCard(row));
+    }
+  }
+  dom.katalogTom.hidden = visibleSites > 0;
+
+  const recentNames = await store.getRecents();
+  const byName = new Map(catalog.allSites().map((s) => [s.name, s]));
+  const recents = recentNames.map((n) => byName.get(n)).filter(Boolean);
+  dom.katalogRecentSektion.hidden = recents.length === 0;
+  dom.katalogRecent.replaceChildren();
+  for (const siteEntry of recents) {
+    const chip = document.createElement('button');
+    chip.type = 'button';
+    chip.className = 'katalog-recent-chip';
+    chip.textContent = siteEntry.name;
+    chip.addEventListener('click', () => openCatalogSite(siteEntry));
+    dom.katalogRecent.append(chip);
+  }
+}
+
+function openCatalogSite(siteEntry) {
+  const urls = catalog.allUrls(siteEntry);
+  store.pushRecent(siteEntry.name);
+  if (urls.length === 1) {
+    window.open(urls[0], '_blank', 'noopener,noreferrer');
+    return;
+  }
+  // Multiple mirrors: show the primary plus mirrors to pick from.
+  const existing = document.getElementById('katalog-spejl');
+  if (existing) existing.remove();
+  const panel = document.createElement('div');
+  panel.id = 'katalog-spejl';
+  panel.className = 'katalog-spejl-panel kort';
+  const title = document.createElement('h2');
+  title.textContent = siteEntry.name;
+  panel.append(title);
+  urls.forEach((url, index) => {
+    const link = document.createElement('a');
+    link.className = 'knap katalog-spejl-knap';
+    link.href = url;
+    link.target = '_blank';
+    link.rel = 'noopener noreferrer';
+    link.textContent = index === 0 ? `Primær: ${url}` : url;
+    panel.append(link);
+  });
+  const close = document.createElement('button');
+  close.type = 'button';
+  close.className = 'knap sekundær';
+  close.textContent = 'Luk';
+  close.addEventListener('click', () => panel.remove());
+  panel.append(close);
+  dom.katalogListe?.prepend(panel);
+  panel.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
 function bindEvents() {
+  dom.navKatalog?.addEventListener('click', () => setView('katalog'));
+  dom.katalogSoeg?.addEventListener('input', () => renderCatalog());
+  dom.katalogTilLink?.addEventListener('click', (event) => {
+    event.preventDefault();
+    setView('bibliotek');
+    dom.linkInput?.focus();
+  });
   dom.navBibliotek.addEventListener('click', () => setView('bibliotek'));
   dom.navIndstillinger.addEventListener('click', () => setView('indstillinger'));
 

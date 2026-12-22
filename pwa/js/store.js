@@ -2,11 +2,11 @@
 
 const DB_NAME = 'moviebenchpro';
 const DB_VERSION = 1;
-const STORES = ['history', 'favorites', 'resume', 'settings'];
+const STORES = ['history', 'favorites', 'resume', 'settings', 'recents'];
 const MAX_HISTORY = 100;
 
 let dbPromise = null;
-const memory = { history: new Map(), favorites: new Map(), resume: new Map(), settings: new Map() };
+const memory = { history: new Map(), favorites: new Map(), resume: new Map(), settings: new Map(), recents: new Map() };
 
 function openDatabase() {
   if (dbPromise) return dbPromise;
@@ -36,6 +36,9 @@ function openDatabase() {
       }
       if (!db.objectStoreNames.contains('settings')) {
         db.createObjectStore('settings', { keyPath: 'key' });
+      }
+      if (!db.objectStoreNames.contains('recents')) {
+        db.createObjectStore('recents', { keyPath: 'name' });
       }
     };
     request.onsuccess = () => resolve(request.result);
@@ -183,6 +186,35 @@ export async function setSetting(key, value) {
     }
     return store.put(record);
   });
+}
+
+// Recently used catalogue sites, most recent first (by site name).
+export async function pushRecent(name) {
+  const trimmed = String(name || '').trim();
+  if (!trimmed) return;
+  const existing = await getRecents();
+  const next = [trimmed, ...existing.filter((n) => n !== trimmed)].slice(0, 12);
+  await run('recents', 'readwrite', (store, inMemory) => {
+    if (inMemory) {
+      store.clear();
+      for (const item of next) store.set(item, { name: item, usedAt: Date.now() });
+      return true;
+    }
+    store.clear();
+    for (const item of next) store.put({ name: item, usedAt: Date.now() });
+    return true;
+  });
+}
+
+export async function getRecents() {
+  const records = await run('recents', 'readonly', (store, inMemory) =>
+    inMemory ? [...store.values()] : store.getAll()
+  );
+  const list = Array.isArray(records) ? records : [];
+  return list
+    .sort((a, b) => (b.usedAt || 0) - (a.usedAt || 0))
+    .map((r) => r.name)
+    .filter(Boolean);
 }
 
 export async function clearAll() {

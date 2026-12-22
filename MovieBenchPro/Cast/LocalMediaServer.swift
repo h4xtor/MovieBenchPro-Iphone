@@ -89,6 +89,8 @@ final class LocalMediaServer {
         case "mp4", "m4v": return "video/mp4"
         case "mov": return "video/quicktime"
         case "m3u8": return "application/vnd.apple.mpegurl"
+        case "webm": return "video/webm"
+        case "mkv": return "video/x-matroska"
         case "vtt": return "text/vtt; charset=utf-8"
         default: return "application/octet-stream"
         }
