@@ -103,8 +103,10 @@ final class LocalMediaServer {
         defer { freeifaddrs(interfaces) }
 
         var fallback: String?
-        for var cursor = first; cursor != nil; cursor = cursor!.pointee.ifa_next {
-            let entry = cursor!.pointee
+        var cursor: UnsafeMutablePointer<ifaddrs>? = first
+        while let current = cursor {
+            let entry = current.pointee
+            cursor = entry.ifa_next
             guard let name = entry.ifa_name,
                   let address = entry.ifa_addr,
                   address.pointee.sa_family == sa_family_t(AF_INET) else { continue }
