@@ -120,27 +120,38 @@ final class SpillerUITests: UITestBase {
 
     func test_fuldskaerm_aabner_og_lukker() {
         openPlayer()
-        waitForStatus("Afspiller")
+        // Pause first so the controls stay on screen instead of auto-hiding
+        // after the idle timeout, and so the status is stable while the layout
+        // swaps.
+        pausePlayback()
 
         // Inline-layoutet har "Luk" (luk afspilleren) og en fuldskærmsknap med
         // labelen "Fuldskærm". Fuldskærm skifter layout, ikke skærmretning.
         let close = app.buttons["Luk"]
-        XCTAssertTrue(close.waitForExistence(timeout: 5),
+        XCTAssertTrue(close.waitForExistence(timeout: 10),
                       "inline-layoutet skal have Luk-knappen")
 
         let fullscreen = waitFor("spiller.fuldskaerm")
         XCTAssertEqual(fullscreen.label, "Fuldskærm")
 
         fullscreen.tap()
+
+        // The button keeps its identifier but changes label, and the inline
+        // "Luk" disappears. Both queries need an `exists` check: reading
+        // `.label` on an element that is being rebuilt mid-animation fails with
+        // "No matches found".
         waitUntil("fuldskærm overtager layoutet") {
-            !close.exists && self.element("spiller.fuldskaerm").label == "Luk fuldskærm"
+            let button = self.element("spiller.fuldskaerm")
+            return !close.exists && button.exists && button.label == "Luk fuldskærm"
         }
 
-        // Tilbage-knappen i fuldskærm hedder "Luk fuldskærm" og har samme id.
-        waitFor("spiller.fuldskaerm").tap()
+        let exit = waitFor("spiller.fuldskaerm", timeout: 10)
+        XCTAssertEqual(exit.label, "Luk fuldskærm")
+        exit.tap()
+
         waitUntil("tilbage til inline-layoutet") {
-            close.waitForExistence(timeout: 1)
-                && self.element("spiller.fuldskaerm").label == "Fuldskærm"
+            let button = self.element("spiller.fuldskaerm")
+            return close.exists && button.exists && button.label == "Fuldskærm"
         }
 
         waitFor("skaerm.spiller", timeout: 10)
