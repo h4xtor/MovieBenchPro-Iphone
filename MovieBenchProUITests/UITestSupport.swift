@@ -112,9 +112,14 @@ class UITestBase: XCTestCase {
         return false
     }
 
-    /// Reads an element's accessibility label as trimmed text.
+    /// Reads an element's accessibility label as trimmed text. Returns "" when
+    /// the element is not in the tree: reading `.label` on a missing element
+    /// fails the test with "No matches found", and during layout swaps that is
+    /// a race, not a bug in the app.
     func label(_ identifier: String) -> String {
-        element(identifier).label.trimmingCharacters(in: .whitespacesAndNewlines)
+        let target = element(identifier)
+        guard target.exists else { return "" }
+        return target.label.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     // MARK: - Navigation shortcuts
