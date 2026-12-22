@@ -28,6 +28,10 @@ struct PlayerView: View {
     @State private var showingSubtitleSearch = false
     @State private var didLoad = false
     @State private var scrubSeconds: Double?
+    // True only while the finger drags the timeline. VoiceOver/XCUITest
+    // accessibility adjustments never fire onEditingChanged, so they must
+    // seek immediately instead of waiting for editing to end.
+    @State private var isDraggingSlider = false
 
     init(request: PlayerRequest, library: LibraryStore?, defaultSubtitleSizeStep: Int) {
         self.request = request
@@ -287,10 +291,18 @@ struct PlayerView: View {
             Slider(
                 value: Binding(
                     get: { scrubSeconds ?? Double(controller.currentTimeMs) / 1000.0 },
-                    set: { scrubSeconds = $0 }
+                    set: { newValue in
+                        if isDraggingSlider {
+                            scrubSeconds = newValue
+                        } else {
+                            controller.seek(toMs: Int(newValue * 1000))
+                            lastControlTouch = Date()
+                        }
+                    }
                 ),
                 in: 0...max(durationSeconds, 0.01)
             ) { editing in
+                isDraggingSlider = editing
                 if !editing, let target = scrubSeconds {
                     controller.seek(toMs: Int(target * 1000))
                     scrubSeconds = nil
