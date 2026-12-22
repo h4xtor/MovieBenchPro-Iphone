@@ -40,6 +40,7 @@ struct RootView: View {
                 }
         }
         .tint(AppColors.accent)
+        .preferredColorScheme(.dark)
         .background(AppColors.background)
         .sheet(isPresented: $showingImport) {
             ImportView(

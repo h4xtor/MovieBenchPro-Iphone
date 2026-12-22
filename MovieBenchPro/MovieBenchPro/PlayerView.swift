@@ -26,7 +26,6 @@ struct PlayerView: View {
     @State private var showCast = false
     @State private var showingSubtitlePicker = false
     @State private var didLoad = false
-    @State private var isScrubbing = false
     @State private var scrubSeconds: Double?
 
     init(request: PlayerRequest, library: LibraryStore?, defaultSubtitleSizeStep: Int) {
@@ -285,7 +284,6 @@ struct PlayerView: View {
                 ),
                 in: 0...max(durationSeconds, 0.01)
             ) { editing in
-                isScrubbing = editing
                 if !editing, let target = scrubSeconds {
                     controller.seek(toMs: Int(target * 1000))
                     scrubSeconds = nil
