@@ -48,6 +48,7 @@ Regler:
 - **Højst tre genforsøg.** Det fjerde stop giver `error` med en dansk forklaring.
 - **Ingen automatisk genstart.** En video på pause må ikke starte af sig selv. `reconnecting` må kun genoptage, hvis den var `playing` da forbindelsen faldt.
 - **Ingen dobbelt lyd.** Når TV'et spiller, skal telefonen være tavs og ikke afspille samme fil. Når cast stopper, genoptager telefonen ikke af sig selv.
+- **Skal klones så tæt på .apk som muligt. Designet må selvfølgelig gerne være anderledes og nemmere. Men kildekoden ift. indhold og funktioner til at få siderne mv. frem skal bibeholdes. 
 
 ## 3. Afspilnings-ID — reglen der forhindrer gamle svar
 
@@ -221,22 +222,21 @@ Intet forlader enheden. Ingen analytics, ingen crash-rapportering, ingen tredjep
 
 Kontrast mindst 4,5:1 for brødtekst. Knapper mindst 44×44 pt / 44×44 px.
 
-## 8. Spejling af `h4xtor/MovieBenchPro` (Android → iOS og PWA)
+## 8. Hvad der må bygges — spejling af `h4xtor/MovieBenchPro` (Android → iOS og PWA)
 
-Fra brugerens beslutning spejler appen funktionerne fra den originale Android-app (`h4xtor/MovieBenchPro`):
+Disse ting må findes i koden, og skal fungere stabilt:
 
 - **Katalog og spejle (`Catalog`, `Site`, `CatalogView`):** Samme 4 sektioner, 28 sider og spejladresser som `Catalog.java`, med live søgefilter, senest brugte (recents), responsivt gitter (2/3/4/5 kolonner) og valg af spejl.
 - **Indbygget webafspiller (`WebPlayerView`):** `WKWebView` med `WKUserScript` på alle frames (spejl af `FrameAgent`), reklame-/popup-blokering via `StreamFilter`, og opsamling af videostrømme (`.m3u8`, `.mpd`, `.mp4`, `.mkv`, `.webm`, `.mov`) og undertekstfiler (`.vtt`, `.srt`). En opsamlet strøm kan sendes direkte til den native afspiller eller til Chromecast med danske undertekster.
 - **URL-klassificering (`StreamFilter`):** Ren Swift- (og JS-)port af `StreamFilter.java`: `typed`, `isTyped`, `isTypedPlaylist`, `isStream`, `isOldFile`, `isInitSegment`, `siblingPlaylists`, `isCaptured`, `isAd` og `safe` (stripper query/fragment før visning og log).
 - **Titelgenkendelse (`TitleParser`):** Port af `TitleParser.java` til at trække filmtitel, år og sæson/episode ud af filnavn eller sidetitel til undertekstsøgning.
+- **Udvidet omfang (fra brugerens opdatering):** Omkodning af MKV/AVI/DTS, talegenkendelse og automatisk oversættelse er nu også tilladt i projektet, når kerneflowet er stabilt.
 - **Fælles regler:** Ingen hemmeligheder eller API-nøgler i kode/logs; OpenSubtitles-nøglen bliver kun i Keychain; query-tokens i stream-URL'er logges aldrig (brug altid `StreamFilter.safe`).
 - **PWA-begrænsning:** En browser kan af sikkerhedsgrunde (Same-Origin Policy) ikke opsnappe netværkstrafik fra cross-origin iframes. PWA'en spejler derfor kataloget, spejlene, søgefilteret og senest brugte, åbner valgte sider direkte, og har fortsat "Indsæt link" + "Åbn video" + undertekster.
 
-*(Tidligere "ingen katalog/browser"-afsnit er fjernet efter brugerens eksplicitte instruks.)*
-
 ## 9. Cast — de hårde krav
 
-- Google Cast SDK 4.8.6 via Swift Package Manager, produkt `GoogleCastDynamic`, kun i iOS 16-target.
+- Google Cast SDK 4.8.6 via Swift Package Manager, produkt `GoogleCastDynamic`, i iOS 16-target+   og hvis det er teknisk muligt, så må der MEGET gerne indføres cast mulighed til IOS 15.3.1.
 - Modtager: Googles **Default Media Receiver** (`CC1AD845`). Ingen egen registrering, ingen betaling.
 - Lokale filer deles af en lille HTTP-server i appen, der kun svarer på den ene valgte fil. Serveren stopper, når cast stopper.
 - Undertekster sendes som et WebVTT-tekstspor, som TV'et henter fra samme server.
