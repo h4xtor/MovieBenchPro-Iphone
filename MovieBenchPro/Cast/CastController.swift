@@ -60,6 +60,10 @@ public final class CastController: NSObject, CastingControlling {
         let contentType: String
         let title: String
         let subtitleURL: URL?
+        /// True when the video itself is a remote http(s) stream handed
+        /// straight to the TV receiver; the local server then only carries
+        /// the generated WebVTT track and never proxies the video.
+        let isRemoteStream: Bool
     }
 
     private struct PendingSeek {
@@ -198,7 +202,23 @@ public final class CastController: NSObject, CastingControlling {
         pendingSubtitleShiftMs = shiftMs
     }
 
+    /// Loads a remote stream URL captured by the web player (e.g. an `.m3u8`
+    /// HLS playlist or a direct `.mp4`/`.mov`/`.webm`/`.mkv` file). The stream
+    /// URL is handed straight to the receiver; LocalMediaServer only serves
+    /// the locally generated `/<uuid>/subs.vtt` track for it. Extra entry
+    /// point on the concrete controller — intentionally NOT part of
+    /// CastingControlling (ARKITEKTUR 4c) — so the bridge protocol stays
+    /// unchanged. The full URL (with any query tokens) is sent to the TV but
+    /// never logged; use safeURLString for anything log-shaped.
+    public func loadStream(url: URL, title: String, startMs: Int, cues: [SubtitleCue], shiftMs: Int, contentTypeOverride: String? = nil) {
+        loadInternal(url: url, title: title, startMs: startMs, cues: cues, shiftMs: shiftMs, contentTypeOverride: contentTypeOverride)
+    }
+
     public func load(url: URL, title: String, startMs: Int, cues: [SubtitleCue], shiftMs: Int) {
+        loadInternal(url: url, title: title, startMs: startMs, cues: cues, shiftMs: shiftMs, contentTypeOverride: nil)
+    }
+
+    private func loadInternal(url: URL, title: String, startMs: Int, cues: [SubtitleCue], shiftMs: Int, contentTypeOverride: String?) {
         isStopping = false
         loadGeneration += 1
         let generation = loadGeneration
@@ -225,6 +245,9 @@ public final class CastController: NSObject, CastingControlling {
         let effectiveShiftMs = pendingSubtitleShiftMs ?? shiftMs
         pendingSubtitleShiftMs = nil
         let vttText = cues.isEmpty ? nil : SubtitleParser.toWebVTT(cues, shiftMs: effectiveShiftMs)
+        // The local server exists for (a) local files it must serve itself and
+        // (b) the generated WebVTT track. A remote http(s) video is handed to
+        // the receiver directly and is never proxied through the server.
         let needsServer = url.isFileURL || vttText != nil
 
         if needsServer {
@@ -246,7 +269,8 @@ public final class CastController: NSObject, CastingControlling {
                         self.currentMedia = self.makeCurrentMedia(
                             request: request,
                             mediaURLString: newServer.mediaURL?.absoluteString ?? url.absoluteString,
-                            subtitleURL: newServer.subtitleURL
+                            subtitleURL: newServer.subtitleURL,
+                            contentTypeOverride: contentTypeOverride
                         )
                         self.queueLoadIfPossible()
                     case .failure:
@@ -258,29 +282,59 @@ public final class CastController: NSObject, CastingControlling {
             currentMedia = makeCurrentMedia(
                 request: request,
                 mediaURLString: url.absoluteString,
-                subtitleURL: nil
+                subtitleURL: nil,
+                contentTypeOverride: contentTypeOverride
             )
             state = .loading
             queueLoadIfPossible()
         }
     }
 
-    private func makeCurrentMedia(request: PendingLoad, mediaURLString: String, subtitleURL: URL?) -> CurrentMedia {
+    private func makeCurrentMedia(request: PendingLoad, mediaURLString: String, subtitleURL: URL?, contentTypeOverride: String? = nil) -> CurrentMedia {
         CurrentMedia(
             contentID: mediaURLString,
-            contentType: Self.mediaContentType(for: request.url),
+            contentType: contentTypeOverride ?? Self.mediaContentType(for: request.url),
             title: request.title,
-            subtitleURL: subtitleURL
+            subtitleURL: subtitleURL,
+            isRemoteStream: Self.isRemoteStreamURL(request.url)
         )
     }
 
-    private static func mediaContentType(for url: URL) -> String {
+    /// True for http(s) URLs handed straight to the receiver (no local file,
+    /// no proxying through LocalMediaServer).
+    static func isRemoteStreamURL(_ url: URL) -> Bool {
+        guard let scheme = url.scheme?.lowercased() else { return false }
+        return scheme == "http" || scheme == "https"
+    }
+
+    /// Cast content type for a stream URL: HLS playlists (`.m3u8` path or
+    /// `?format=m3u8`), MP4/MOV/WEBM/MKV by extension, MP4 as fallback.
+    static func mediaContentType(for url: URL) -> String {
+        let path = url.path.lowercased()
+        if path.hasSuffix(".m3u8") { return "application/vnd.apple.mpegurl" }
+        if let query = url.query?.lowercased(), query.contains("format=m3u8") {
+            return "application/vnd.apple.mpegurl"
+        }
         switch url.pathExtension.lowercased() {
-        case "mp4", "m4v": return "video/mp4"
-        case "mov": return "video/quicktime"
         case "m3u8": return "application/vnd.apple.mpegurl"
+        case "mov": return "video/quicktime"
+        case "webm": return "video/webm"
+        case "mkv": return "video/x-matroska"
+        case "mp4", "m4v": return "video/mp4"
         default: return "video/mp4"
         }
+    }
+
+    /// URL string safe for logging: scheme/host/path only, query and fragment
+    /// stripped so stream tokens never reach logs. Local stand-in for
+    /// StreamFilter.safe so the Cast module compiles without that dependency.
+    static func safeURLString(_ url: URL) -> String {
+        var components = URLComponents()
+        components.scheme = url.scheme
+        components.host = url.host
+        components.port = url.port
+        components.path = url.path
+        return components.string ?? url.path
     }
 
     /// Hands the prepared media to the receiver when a media client exists.
