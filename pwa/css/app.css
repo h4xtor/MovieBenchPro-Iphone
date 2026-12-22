@@ -1,0 +1,476 @@
+:root {
+  --bg: #08090f;
+  --surface: #11152a;
+  --surface-alt: #1a2035;
+  --accent: #7b5cff;
+  --accent-alt: #9151cc;
+  --text: #ffffff;
+  --text-dim: #bcc2de;
+  --danger: #ff9aaf;
+  --topbar-h: 52px;
+  color-scheme: dark;
+}
+
+* {
+  box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  min-height: 100%;
+  background: var(--bg);
+  color: var(--text);
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  font-size: 16px;
+  line-height: 1.45;
+  overscroll-behavior: none;
+}
+
+body {
+  padding-top: calc(var(--topbar-h) + env(safe-area-inset-top, 0px));
+}
+
+.topbar {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 20;
+  height: calc(var(--topbar-h) + env(safe-area-inset-top, 0px));
+  padding: env(safe-area-inset-top, 0px) max(16px, env(safe-area-inset-right, 0px)) 0
+    max(16px, env(safe-area-inset-left, 0px));
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  background: rgba(8, 9, 15, 0.94);
+  border-bottom: 1px solid var(--surface-alt);
+  backdrop-filter: blur(12px);
+}
+
+.topbar-navn {
+  color: var(--text-dim);
+  font-size: 13px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.ord-knap {
+  min-width: 88px;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--text-dim);
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.ord-knap.aktiv {
+  color: var(--text);
+  background: var(--surface-alt);
+}
+
+main {
+  min-height: calc(100dvh - var(--topbar-h) - env(safe-area-inset-top, 0px));
+}
+
+.view {
+  display: none;
+}
+
+body[data-view="bibliotek"] #view-bibliotek,
+body[data-view="spiller"] #view-spiller,
+body[data-view="indstillinger"] #view-indstillinger {
+  display: block;
+}
+
+.indhold {
+  width: min(100%, 760px);
+  margin: 0 auto;
+  padding: 24px 16px calc(40px + env(safe-area-inset-bottom, 0px));
+}
+
+h1 {
+  margin: 4px 0 4px;
+  font-size: clamp(26px, 6vw, 38px);
+  letter-spacing: -0.02em;
+}
+
+h2 {
+  margin: 0 0 12px;
+  font-size: 18px;
+}
+
+.undertekst {
+  margin: 0 0 24px;
+  color: var(--text-dim);
+}
+
+.kort {
+  background: var(--surface);
+  border: 1px solid var(--surface-alt);
+  border-radius: 16px;
+  padding: 18px;
+  margin-bottom: 18px;
+}
+
+.import-kort {
+  background: linear-gradient(145deg, var(--surface), var(--surface-alt));
+}
+
+.knap {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0 16px;
+  border: 1px solid transparent;
+  border-radius: 12px;
+  font: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  text-align: center;
+  text-decoration: none;
+  color: var(--text);
+  background: var(--surface-alt);
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.knap.primær {
+  width: 100%;
+  background: linear-gradient(135deg, var(--accent), var(--accent-alt));
+  color: #fff;
+}
+
+.knap.sekundær {
+  background: var(--accent);
+}
+
+.knap.fare {
+  background: var(--danger);
+  color: var(--bg);
+}
+
+.knap:active {
+  transform: translateY(1px);
+  filter: brightness(1.12);
+}
+
+.knap[hidden] {
+  display: none;
+}
+
+.felt-label {
+  display: block;
+  margin: 16px 0 8px;
+  color: var(--text-dim);
+  font-size: 13px;
+}
+
+.link-række {
+  display: flex;
+  gap: 10px;
+}
+
+input[type="url"],
+select {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1px solid var(--surface-alt);
+  border-radius: 12px;
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  font-size: 15px;
+}
+
+select {
+  width: 100%;
+}
+
+.fejl-tekst {
+  margin: 12px 0 0;
+  color: var(--danger);
+  font-size: 14px;
+}
+
+.tom-tekst {
+  margin: 8px 0 0;
+  color: var(--text-dim);
+  font-size: 14px;
+}
+
+.film-liste {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.film-liste li {
+  border-top: 1px solid var(--surface-alt);
+}
+
+.film-liste li:first-child {
+  border-top: 0;
+}
+
+.film-knap {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  width: 100%;
+  min-height: 56px;
+  padding: 10px 4px;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.film-titel {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 15px;
+}
+
+.film-detalje {
+  color: var(--text-dim);
+  font-size: 12px;
+}
+
+.besked {
+  margin: 10px 0 0;
+  color: var(--text-dim);
+  font-size: 14px;
+}
+
+.privatliv {
+  color: var(--text-dim);
+  font-size: 13px;
+}
+
+/* Player */
+
+.spiller-flade {
+  position: relative;
+  height: calc(100dvh - var(--topbar-h) - env(safe-area-inset-top, 0px));
+  min-height: 320px;
+  overflow: hidden;
+  background: var(--bg);
+}
+
+#video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  background: var(--bg);
+}
+
+.flyd-knap {
+  position: absolute;
+  z-index: 6;
+  min-height: 44px;
+  padding: 0 14px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 12px;
+  background: rgba(8, 9, 15, 0.72);
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+
+.tilbage-knap {
+  top: calc(12px + env(safe-area-inset-top, 0px));
+  left: max(12px, env(safe-area-inset-left, 0px));
+}
+
+.fejl-banner {
+  position: absolute;
+  z-index: 8;
+  top: calc(64px + env(safe-area-inset-top, 0px));
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(92%, 560px);
+  padding: 14px 16px;
+  border: 1px solid var(--danger);
+  border-radius: 12px;
+  background: rgba(17, 21, 42, 0.96);
+  color: var(--danger);
+  font-size: 15px;
+  text-align: center;
+}
+
+.fejl-banner[hidden] {
+  display: none;
+}
+
+.tekst-overlay {
+  --sub-size: 4.6vh;
+  position: absolute;
+  z-index: 4;
+  left: 50%;
+  bottom: 23%;
+  transform: translateX(-50%);
+  width: min(92%, 1100px);
+  font-size: var(--sub-size);
+  font-weight: 600;
+  line-height: 1.25;
+  color: #fff;
+  text-align: center;
+  text-shadow: 0 2px 4px #000, 0 0 12px #000;
+  white-space: pre-line;
+  pointer-events: none;
+}
+
+.tekst-overlay[data-size="0"] {
+  --sub-size: 3.2vh;
+}
+.tekst-overlay[data-size="1"] {
+  --sub-size: 4.6vh;
+}
+.tekst-overlay[data-size="2"] {
+  --sub-size: 6vh;
+}
+.tekst-overlay[data-size="3"] {
+  --sub-size: 7.6vh;
+}
+
+.kontroller {
+  position: absolute;
+  z-index: 5;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  padding: 36px max(12px, env(safe-area-inset-left, 0px))
+    calc(12px + env(safe-area-inset-bottom, 0px)) max(12px, env(safe-area-inset-right, 0px));
+  background: linear-gradient(to top, rgba(8, 9, 15, 0.97) 30%, rgba(8, 9, 15, 0));
+}
+
+.tidslinje-række {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.tid {
+  min-width: 46px;
+  color: var(--text-dim);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+.tidslinje {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 32px;
+  margin: 0;
+  accent-color: var(--accent);
+  touch-action: none;
+}
+
+.knap-række,
+.tekst-værktøjer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.ikon-knap {
+  min-height: 44px;
+  padding: 0 12px;
+  font-size: 13px;
+}
+
+.status-række {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 8px 0 2px;
+  font-size: 13px;
+}
+
+.status {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.film-navn {
+  overflow: hidden;
+  color: var(--text-dim);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.forskydning {
+  align-self: center;
+  color: var(--text-dim);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.tekst-besked {
+  margin: 6px 0 0;
+  color: var(--text-dim);
+  font-size: 12px;
+}
+
+@media (orientation: landscape) and (max-height: 520px) {
+  :root {
+    --topbar-h: 40px;
+  }
+
+  .topbar-navn {
+    display: none;
+  }
+
+  .kontroller {
+    padding-top: 14px;
+  }
+
+  .tekst-overlay {
+    bottom: 34%;
+  }
+
+  .knap-række,
+  .tekst-værktøjer {
+    gap: 6px;
+    margin-top: 4px;
+  }
+
+  .ikon-knap {
+    min-height: 44px;
+    font-size: 12px;
+  }
+
+  .status-række {
+    margin: 4px 0 0;
+  }
+}
+
+@media (min-width: 768px) {
+  .indhold {
+    padding-top: 32px;
+  }
+
+  .knap-række,
+  .tekst-værktøjer {
+    gap: 10px;
+  }
+}

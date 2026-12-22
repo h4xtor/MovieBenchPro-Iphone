@@ -113,7 +113,16 @@ struct RootView: View {
                 pathString: url.path,
                 bookmarkData: bookmark
             )
-            open(entry)
+            let sibling = url.deletingLastPathComponent().appendingPathComponent("tekst.srt")
+            let subtitleURL = FileManager.default.fileExists(atPath: sibling.path) ? sibling : nil
+            playerRequest = PlayerRequest(
+                entryID: entry.id,
+                url: url,
+                title: entry.title,
+                startMs: entry.positionMs,
+                subtitleShiftMs: entry.subtitleShiftMs,
+                subtitleURL: subtitleURL
+            )
         } else if arguments.contains("-uiTestFremtvingFejl") {
             playerRequest = PlayerRequest(
                 entryID: nil,
