@@ -221,17 +221,18 @@ Intet forlader enheden. Ingen analytics, ingen crash-rapportering, ingen tredjep
 
 Kontrast mindst 4,5:1 for brødtekst. Knapper mindst 44×44 pt / 44×44 px.
 
-## 8. Hvad der IKKE må bygges
+## 8. Spejling af `h4xtor/MovieBenchPro` (Android → iOS og PWA)
 
-Disse ting må ikke findes i koden, heller ikke som skjult funktion eller kommentar:
+Fra brugerens beslutning spejler appen funktionerne fra den originale Android-app (`h4xtor/MovieBenchPro`):
 
-- Lister over streamingsider, spejladresser eller søgning efter film på sådanne sider.
-- Indbygget browser, der finder eller opsnapper videolinks på hjemmesider.
-- Omgåelse af DRM, login, adgangskontrol eller bot-beskyttelse.
-- Genbrug af cookies eller skjulte headers fra andre sider.
-- Knapper eller menupunkter til de udskudte funktioner: cast-bro på hjemmeserver, omkodning af MKV/AVI/DTS, talegenkendelse, automatisk oversættelse.
+- **Katalog og spejle (`Catalog`, `Site`, `CatalogView`):** Samme 4 sektioner, 28 sider og spejladresser som `Catalog.java`, med live søgefilter, senest brugte (recents), responsivt gitter (2/3/4/5 kolonner) og valg af spejl.
+- **Indbygget webafspiller (`WebPlayerView`):** `WKWebView` med `WKUserScript` på alle frames (spejl af `FrameAgent`), reklame-/popup-blokering via `StreamFilter`, og opsamling af videostrømme (`.m3u8`, `.mpd`, `.mp4`, `.mkv`, `.webm`, `.mov`) og undertekstfiler (`.vtt`, `.srt`). En opsamlet strøm kan sendes direkte til den native afspiller eller til Chromecast med danske undertekster.
+- **URL-klassificering (`StreamFilter`):** Ren Swift- (og JS-)port af `StreamFilter.java`: `typed`, `isTyped`, `isTypedPlaylist`, `isStream`, `isOldFile`, `isInitSegment`, `siblingPlaylists`, `isCaptured`, `isAd` og `safe` (stripper query/fragment før visning og log).
+- **Titelgenkendelse (`TitleParser`):** Port af `TitleParser.java` til at trække filmtitel, år og sæson/episode ud af filnavn eller sidetitel til undertekstsøgning.
+- **Fælles regler:** Ingen hemmeligheder eller API-nøgler i kode/logs; OpenSubtitles-nøglen bliver kun i Keychain; query-tokens i stream-URL'er logges aldrig (brug altid `StreamFilter.safe`).
+- **PWA-begrænsning:** En browser kan af sikkerhedsgrunde (Same-Origin Policy) ikke opsnappe netværkstrafik fra cross-origin iframes. PWA'en spejler derfor kataloget, spejlene, søgefilteret og senest brugte, åbner valgte sider direkte, og har fortsat "Indsæt link" + "Åbn video" + undertekster.
 
-Kommer der et forslag om noget af dette, afvises det af orkestratoren.
+*(Tidligere "ingen katalog/browser"-afsnit er fjernet efter brugerens eksplicitte instruks.)*
 
 ## 9. Cast — de hårde krav
 
