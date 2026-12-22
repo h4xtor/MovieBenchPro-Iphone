@@ -2,7 +2,7 @@ import Foundation
 import XCTest
 
 /// Helpers shared by the subtitle tests. Everything is built in memory; the
-/// only files touched are the generated fixtures under `fixtures/`.
+/// unit tests read no files from disk and need no network.
 enum TestData {
 
     /// ASCII plus the Danish letters, in the requested encoding.
@@ -46,40 +46,18 @@ enum TestData {
         return data
     }
 
+    /// Decodes a base64 literal that was produced from the exact bytes of a
+    /// test fixture, so the tests carry their own fixtures.
+    static func base64(_ literal: String) -> Data {
+        let compact = literal
+            .split(whereSeparator: { $0.isWhitespace })
+            .joined()
+        guard let data = Data(base64Encoded: compact) else {
+            preconditionFailure("Invalid base64 fixture literal")
+        }
+        return data
+    }
+
     /// Danish text used across the decoding tests.
     static let dansk = "æøå ÆØÅ rød grød med fløde"
-}
-
-/// Finds the generated fixtures. The test bundle is preferred; when the project
-/// has not added them as resources yet, the repository checkout is searched
-/// from the source file's own path, so the tests run either way.
-enum FixtureLocator {
-
-    static let folderName = "fixtures"
-
-    private static let searchStart: URL = {
-        URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent()   // MovieBenchProTests
-            .deletingLastPathComponent()   // repository root
-    }()
-
-    static func url(_ fileName: String) -> URL? {
-        if let bundled = Bundle(for: FixtureBundleToken.self)
-            .url(forResource: fileName, withExtension: nil) {
-            return bundled
-        }
-        let direct = searchStart.appendingPathComponent(folderName).appendingPathComponent(fileName)
-        if FileManager.default.fileExists(atPath: direct.path) { return direct }
-        return nil
-    }
-
-    static func data(_ fileName: String) throws -> Data {
-        guard let url = url(fileName) else {
-            throw XCTSkip("fixture \(fileName) mangler i repoet")
-        }
-        return try Data(contentsOf: url)
-    }
-
-    /// Required by `Bundle(for:)`; never instantiated.
-    final class FixtureBundleToken: NSObject {}
 }

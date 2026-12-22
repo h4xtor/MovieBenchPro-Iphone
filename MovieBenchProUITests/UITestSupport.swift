@@ -24,8 +24,10 @@ class UITestBase: XCTestCase {
 
     // MARK: - Launch
 
-    /// Starts the app with the reset flag plus the given arguments. The
-    /// orientation from SHOT_ORIENTATION (or portrait) is applied right after.
+    /// Starts the app with the reset flag plus the given arguments. Rotation is
+    /// always driven from inside the test, never from the environment: CI runs
+    /// the UI suite once per device and the tests rotate the simulator
+    /// themselves with `XCUIDevice.shared.orientation`.
     func launchApp(_ arguments: [String] = [], orientation: Orientation? = nil) {
         app = XCUIApplication()
         app.launchArguments = [Argument.reset] + arguments
@@ -33,19 +35,11 @@ class UITestBase: XCTestCase {
 
         if let orientation {
             applyOrientation(orientation)
-        } else if let fromEnvironment = environmentOrientation() {
-            applyOrientation(fromEnvironment)
         }
     }
 
-    /// CI sets SHOT_ORIENTATION to portrait or landscape for the iPhone runs,
-    /// so the same suite can shoot both. Unset means "leave it to the test".
-    func environmentOrientation() -> Orientation? {
-        guard let raw = ProcessInfo.processInfo.environment["SHOT_ORIENTATION"]?.lowercased() else {
-            return nil
-        }
-        return Orientation(rawValue: raw)
-    }
+    /// Both orientations, in the order every screenshot test uses.
+    static let allOrientations: [Orientation] = [.portrait, .landscape]
 
     func applyOrientation(_ orientation: Orientation) {
         // XCUIDevice drives the simulator's real rotation, which is what the app

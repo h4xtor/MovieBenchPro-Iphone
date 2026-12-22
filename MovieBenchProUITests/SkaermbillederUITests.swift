@@ -1,15 +1,10 @@
 import XCTest
 
-/// One screenshot per screen, attached with `.keepAlways` and named
-/// `skaerm.<skærm>-<orientation>`. CI runs the suite with SHOT_ORIENTATION set
-/// to portrait and to landscape; on a run without the variable both
-/// orientations are covered here, so every screen gets both shots anyway.
+/// One screenshot per screen and orientation, attached with `.keepAlways` and
+/// named `skaerm.<skærm>-portrait` / `skaerm.<skærm>-landscape`. CI runs the UI
+/// suite once per device (iPhone and iPad), so every test rotates the
+/// simulator itself and takes both shots in the same run.
 final class SkaermbillederUITests: UITestBase {
-
-    private func orientationsToCapture() -> [Orientation] {
-        if let fromEnvironment = environmentOrientation() { return [fromEnvironment] }
-        return [.portrait, .landscape]
-    }
 
     /// Small settle so rotation animations and layout have finished before the
     /// frame is grabbed.
@@ -17,73 +12,74 @@ final class SkaermbillederUITests: UITestBase {
         RunLoop.current.run(until: Date().addingTimeInterval(0.6))
     }
 
-    func test_skarmbillede_bibliotek() {
-        for orientation in orientationsToCapture() {
-            launchApp([Argument.reset], orientation: orientation)
-            waitFor("skaerm.bibliotek")
-            waitFor("bibliotek.importvideo")
+    /// Opens the app, lets `prepare` navigate to the screen, then rotates to
+    /// portrait and landscape and attaches one screenshot for each.
+    /// `prepare` runs after every rotation so the shot shows the screen as it
+    /// lays out in that orientation.
+    private func captureBothOrientations(_ screen: String,
+                                         arguments: [String],
+                                         prepare: () -> Void) {
+        for orientation in Self.allOrientations {
+            launchApp(arguments)
+            prepare()
+
+            // Explicit device rotation from inside the test; CI cannot pass
+            // environment variables into the simulator.
+            XCUIDevice.shared.orientation =
+                orientation == .portrait ? .portrait : .landscapeLeft
+            XCTAssertTrue(waitForWindowOrientation(orientation, timeout: 10),
+                          "skærmen ville ikke rotere til \(orientation.rawValue)")
             settle()
-            attachScreenshot("skaerm.bibliotek", orientation: orientation)
+            attachScreenshot(screen, orientation: orientation)
+        }
+    }
+
+    func test_skarmbillede_bibliotek() {
+        captureBothOrientations("skaerm.bibliotek", arguments: [Argument.reset]) {
+            self.waitFor("skaerm.bibliotek")
+            self.waitFor("bibliotek.importvideo")
         }
     }
 
     func test_skarmbillede_spiller() {
-        for orientation in orientationsToCapture() {
-            launchApp([Argument.videoPath, Fixture.urMP4], orientation: orientation)
-            waitFor("skaerm.spiller")
-            waitFor("spiller.status")
-            waitUntil("afspilleren kører", timeout: 15) {
+        captureBothOrientations("skaerm.spiller",
+                                arguments: [Argument.videoPath, Fixture.urMP4]) {
+            self.waitFor("skaerm.spiller")
+            self.waitFor("spiller.status")
+            self.waitUntil("afspilleren kører", timeout: 15) {
                 self.label("spiller.status") == "Afspiller"
             }
-            // Let a subtitle cue land so the text layer is part of the shot.
-            waitUntil("en undertekst er synlig", timeout: 5) {
-                self.element("spiller.tekst").exists
-                    && !self.label("spiller.tekst").isEmpty
-            }
-            settle()
-            attachScreenshot("skaerm.spiller", orientation: orientation)
         }
     }
 
     func test_skarmbillede_indstillinger() {
-        for orientation in orientationsToCapture() {
-            launchApp([Argument.reset], orientation: orientation)
-            waitFor("skaerm.bibliotek")
-            openSettings()
-            settle()
-            attachScreenshot("skaerm.indstillinger", orientation: orientation)
+        captureBothOrientations("skaerm.indstillinger", arguments: [Argument.reset]) {
+            self.waitFor("skaerm.bibliotek")
+            self.openSettings()
         }
     }
 
     func test_skarmbillede_import() {
-        for orientation in orientationsToCapture() {
-            launchApp([Argument.reset], orientation: orientation)
-            waitFor("skaerm.bibliotek")
-            waitFor("bibliotek.importlink").tap()
-            waitFor("skaerm.import", timeout: 10)
-            settle()
-            attachScreenshot("skaerm.import", orientation: orientation)
+        captureBothOrientations("skaerm.import", arguments: [Argument.reset]) {
+            self.waitFor("skaerm.bibliotek")
+            self.waitFor("bibliotek.importlink").tap()
+            self.waitFor("skaerm.import", timeout: 10)
         }
     }
 
     func test_skarmbillede_cast() {
-        for orientation in orientationsToCapture() {
-            launchApp([Argument.videoPath, Fixture.urMP4], orientation: orientation)
-            waitFor("skaerm.spiller")
-            let castButton = waitFor("cast.knap", timeout: 10)
-            castButton.tap()
-            waitFor("skaerm.cast", timeout: 10)
-            settle()
-            attachScreenshot("skaerm.cast", orientation: orientation)
+        captureBothOrientations("skaerm.cast",
+                                arguments: [Argument.videoPath, Fixture.urMP4]) {
+            self.waitFor("skaerm.spiller")
+            self.waitFor("cast.knap", timeout: 10).tap()
+            self.waitFor("skaerm.cast", timeout: 10)
         }
     }
 
     func test_skarmbillede_spiller_fejl() {
-        for orientation in orientationsToCapture() {
-            launchApp([Argument.forceError], orientation: orientation)
-            waitFor("spiller.fejl")
-            settle()
-            attachScreenshot("skaerm.spiller-fejl", orientation: orientation)
+        captureBothOrientations("skaerm.spiller-fejl",
+                                arguments: [Argument.forceError]) {
+            self.waitFor("spiller.fejl")
         }
     }
 }

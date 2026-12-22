@@ -4,9 +4,16 @@ Alt i denne mappe er genereret af `generer.sh` ud fra en sort baggrund, en
 genereret 880 Hz-tone og de danske linjer, der står i scriptet. Der er ingen
 film, ingen musik, ingen billeder og ingen tekst hentet udefra.
 
-Kør `./generer.sh` for at genskabe alle filerne. Scriptet kræver `ffmpeg` (med
-`libx264` og `drawtext`) og `iconv`. På en maskine hvor skrifttypen ligger et
-andet sted end de sædvanlige, kan den peges ud med `FONT=/sti/til/font.ttf`.
+Scriptet kan køres fra hvor som helst (`bash fixtures/generer.sh` eller
+`./generer.sh` indefra mappen) og tager ingen argumenter. Det kræver `ffmpeg`
+(med `libx264` og `drawtext`) og `iconv`, og finder selv en skrifttype på
+macOS, Linux og Windows. På en maskine hvor skrifttypen ligger et andet sted kan
+den peges ud med `FONT=/sti/til/font.ttf`.
+
+CI kører scriptet på en Linux-maskine og lægger de genererede filer i denne
+mappe inden Mac-jobbet og Playwright-jobbet starter. Derfor er `ur.mp4` og
+`ur.mov` **ikke** committet til repoet — kun scriptet og tekstfilerne ligger
+der. Kør scriptet lokalt for at få videoerne.
 
 ## Video
 
@@ -40,7 +47,10 @@ De tre tekstfiler med indhold giver alle samme liste af cues, når de parses.
 
 ## Brug i test
 
-Unit-testene i `MovieBenchProTests/` slår filerne op gennem `FixtureLocator`:
-først i test-bundlen, derefter i `fixtures/` i det checkout testen blev bygget
-fra. UI-testene bruger `ur.mp4` og `tekst.srt` via launch-argumentet
-`-uiTestVideoSti`, som appen læser ved start.
+Unit-testene i `MovieBenchProTests/` læser **ingen** filer fra disk. Deres
+prøver ligger som base64 direkte i Swift-filerne, så de kan køre uden at noget
+skal genereres eller hentes først. Filerne her er til manuel afprøvning, til
+UI-testene og til Playwright-jobbet.
+
+UI-testene bruger `ur.mp4` via launch-argumentet `-uiTestVideoSti`, som appen
+læser ved start; `ur.mp4` findes i denne mappe når CI har kørt `generer.sh`.
