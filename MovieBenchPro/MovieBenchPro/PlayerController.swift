@@ -402,10 +402,16 @@ final class PlayerController: ObservableObject {
         savePositionNow()
     }
 
+    // Advances the session counter so late asynchronous answers (for
+    // example from a subtitle search) are discarded (section 3).
+    func invalidatePendingWork() {
+        loadSession &+= 1
+    }
+
     func stop() {
         guard !playbackStopped else { return }
         playbackStopped = true
-        loadSession &+= 1
+        invalidatePendingWork()
         if isCastingActive {
             castModel?.stop()
         }

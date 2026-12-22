@@ -25,6 +25,7 @@ struct PlayerView: View {
     @State private var lastControlTouch = Date()
     @State private var showCast = false
     @State private var showingSubtitlePicker = false
+    @State private var showingSubtitleSearch = false
     @State private var didLoad = false
     @State private var scrubSeconds: Double?
 
@@ -75,6 +76,12 @@ struct PlayerView: View {
             if let model = controller.castModel {
                 CastView(playerController: controller, castModel: model)
             }
+        }
+        .sheet(isPresented: $showingSubtitleSearch) {
+            SubtitleSearchView(
+                controller: controller,
+                initialQuery: request.title
+            )
         }
         .fileImporter(
             isPresented: $showingSubtitlePicker,
@@ -473,6 +480,17 @@ struct PlayerView: View {
                     .accessibilityIdentifier("spiller.tekstfejl")
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
+
+            Button {
+                showingSubtitleSearch = true
+                lastControlTouch = Date()
+            } label: {
+                Label("Søg danske undertekster", systemImage: "magnifyingglass")
+                    .frame(maxWidth: .infinity, minHeight: 44)
+            }
+            .accessibilityIdentifier("spiller.soegtekst")
+            .accessibilityLabel("Søg danske undertekster")
+            .controlChip()
         }
     }
 
@@ -518,5 +536,217 @@ private extension View {
     func controlChipBackground() -> some View {
         background(AppColors.surfaceAlt)
             .cornerRadius(10)
+    }
+}
+
+// Search sheet for Danish subtitles via the official OpenSubtitles
+// REST API v1. Every search and download captures the controller's
+// loadSession; a stale answer (new search, new video) is discarded.
+struct SubtitleSearchView: View {
+    let controller: PlayerController
+    var initialQuery: String
+
+    @Environment(\.dismiss) private var dismiss
+    @State private var query: String
+    @State private var results: [SubtitleSearchResult] = []
+    @State private var isSearching = false
+    @State private var isDownloading = false
+    @State private var message: String?
+    @State private var didSearch = false
+
+    init(controller: PlayerController, initialQuery: String) {
+        self.controller = controller
+        self.initialQuery = initialQuery
+        _query = State(initialValue: initialQuery)
+    }
+
+    var body: some View {
+        NavigationView {
+            VStack(alignment: .leading, spacing: 12) {
+                TextField("Filmens titel", text: $query)
+                    .accessibilityIdentifier("soeg.tekst")
+                    .keyboardType(.default)
+                    .autocapitalization(.none)
+                    .disableAutocorrection(true)
+                    .padding(12)
+                    .background(AppColors.surface)
+                    .foregroundColor(AppColors.text)
+                    .cornerRadius(12)
+
+                Button {
+                    runSearch()
+                } label: {
+                    HStack {
+                        if isSearching {
+                            ProgressView()
+                        }
+                        Text(isSearching ? "Søger…" : "Søg")
+                            .frame(maxWidth: .infinity, minHeight: 44)
+                    }
+                }
+                .accessibilityIdentifier("soeg.knap")
+                .disabled(isSearching || isDownloading || query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                .background(AppColors.accentGradient)
+                .foregroundColor(AppColors.text)
+                .cornerRadius(12)
+
+                if let message {
+                    Text(message)
+                        .foregroundColor(AppColors.danger)
+                        .accessibilityIdentifier("soeg.fejl")
+                }
+
+                if didSearch && !isSearching && results.isEmpty && message == nil {
+                    Text("Søgningen gav intet. Prøv en anden titel.")
+                        .foregroundColor(AppColors.textDim)
+                        .accessibilityIdentifier("soeg.tom")
+                }
+
+                if isDownloading {
+                    HStack(spacing: 8) {
+                        ProgressView()
+                        Text("Henter underteksten…")
+                            .foregroundColor(AppColors.textDim)
+                    }
+                    .accessibilityIdentifier("soeg.henter")
+                }
+
+                List {
+                    ForEach(results) { result in
+                        Button {
+                            choose(result)
+                        } label: {
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(displayName(for: result))
+                                    .foregroundColor(AppColors.text)
+                                    .lineLimit(1)
+                                Text(subtitleLine(for: result))
+                                    .font(.caption)
+                                    .foregroundColor(AppColors.textDim)
+                                    .lineLimit(1)
+                            }
+                            .frame(minHeight: 44)
+                        }
+                        .accessibilityIdentifier("soeg.resultat")
+                        .listRowBackground(AppColors.surface)
+                    }
+                }
+                .listStyle(.plain)
+
+                Spacer()
+            }
+            .padding(16)
+            .background(AppColors.background)
+            .navigationTitle("Danske undertekster")
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Luk") {
+                        controller.invalidatePendingWork()
+                        dismiss()
+                    }
+                    .foregroundColor(AppColors.text)
+                }
+            }
+        }
+        .onAppear {
+            if !didSearch {
+                runSearch()
+            }
+        }
+    }
+
+    private func displayName(for result: SubtitleSearchResult) -> String {
+        let name = result.fileName.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !name.isEmpty {
+            return name
+        }
+        if !result.release.isEmpty {
+            return result.release
+        }
+        return "Dansk undertekst"
+    }
+
+    private func subtitleLine(for result: SubtitleSearchResult) -> String {
+        var parts: [String] = []
+        if !result.language.isEmpty {
+            parts.append(result.language)
+        }
+        if !result.format.isEmpty {
+            parts.append(result.format)
+        }
+        if result.downloadCount > 0 {
+            parts.append("\(result.downloadCount) downloads")
+        }
+        return parts.joined(separator: " · ")
+    }
+
+    private func runSearch() {
+        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        guard OpenSubtitlesClient.hasApiKey else {
+            message = OpenSubtitlesClient.SubtitleSearchError.missingKey.message
+            didSearch = true
+            return
+        }
+
+        controller.invalidatePendingWork()
+        let mine = controller.loadSession
+        isSearching = true
+        message = nil
+
+        Task { @MainActor in
+            do {
+                let found = try await OpenSubtitlesClient.searchDanishSubtitles(query: trimmed)
+                guard mine == controller.loadSession else { return }
+                results = found
+                isSearching = false
+                didSearch = true
+            } catch let error as OpenSubtitlesClient.SubtitleSearchError {
+                guard mine == controller.loadSession else { return }
+                isSearching = false
+                didSearch = true
+                results = []
+                message = error.message
+            } catch {
+                guard mine == controller.loadSession else { return }
+                isSearching = false
+                didSearch = true
+                results = []
+                message = AppPlaybackError.subtitleSearchFailed.message
+            }
+        }
+    }
+
+    private func choose(_ result: SubtitleSearchResult) {
+        guard !isDownloading else { return }
+        isDownloading = true
+        message = nil
+        let mine = controller.loadSession
+
+        Task { @MainActor in
+            do {
+                let cues = try await OpenSubtitlesClient.downloadAndParse(result: result)
+                guard mine == controller.loadSession else { return }
+                if cues.isEmpty {
+                    message = AppPlaybackError.subtitleEmpty.message
+                    isDownloading = false
+                    return
+                }
+                var timeline = controller.subtitleTimeline
+                timeline.cues = cues
+                timeline.isEnabled = true
+                controller.subtitleTimeline = timeline
+                isDownloading = false
+                dismiss()
+            } catch let error as OpenSubtitlesClient.SubtitleSearchError {
+                guard mine == controller.loadSession else { return }
+                isDownloading = false
+                message = error.message
+            } catch {
+                guard mine == controller.loadSession else { return }
+                isDownloading = false
+                message = AppPlaybackError.subtitleSearchFailed.message
+            }
+        }
     }
 }
