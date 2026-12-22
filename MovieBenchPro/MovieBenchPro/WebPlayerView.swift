@@ -139,6 +139,10 @@ struct WebPlayerView: View {
 
     private func playInApp(stream: CapturedStream) {
         guard let url = URL(string: stream.url) else { return }
+        guard model.canPlayDirectly(url) else {
+            model.controlMessage = "Formatet kan ikke afspilles direkte. Prøv en MP4-, MOV- eller HLS-strøm."
+            return
+        }
         model.stopCapturedPlayback()
         let title = model.pageTitle.isEmpty ? request.siteName : model.pageTitle
         var subtitleURL: URL?

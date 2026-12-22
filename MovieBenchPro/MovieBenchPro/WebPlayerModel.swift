@@ -58,6 +58,10 @@ final class WebPlayerModel: NSObject, ObservableObject, WKScriptMessageHandler, 
     func castStream(_ stream: CapturedStream, title: String) {
         guard let url = URL(string: stream.url) else { return }
         stopCapturedPlayback()
+        if !canPlayDirectly(url) {
+            controlMessage = "Formatet kan ikke afspilles direkte. Prøv en MP4-, MOV- eller HLS-strøm."
+            return
+        }
         guard CastAvailability.isSupported,
               let cast = CastAvailability.make(),
               let session = castSession else { return }
@@ -78,6 +82,19 @@ final class WebPlayerModel: NSObject, ObservableObject, WKScriptMessageHandler, 
             contentTypeOverride: contentType
         )
         controlMessage = "Sender til TV…"
+    }
+
+    // Container check via Builder 4's ContainerGate (Sub/): only streams
+    // AVFoundation can open directly are handed to the native player or
+    // TV; remux/transcode/unsupported formats get a Danish message
+    // instead of a black screen. URL-less or unknown-extension streams
+    // (HLS/DASH by Content-Type) are allowed through.
+    func canPlayDirectly(_ url: URL) -> Bool {
+        let verdict = ContainerGate.verdict(for: url)
+        if verdict == .playable { return true }
+        let ext = url.pathExtension.lowercased()
+        if ext.isEmpty || ext == "m3u8" || ext == "mpd" { return true }
+        return !ContainerGate.isKnownExtension(ext)
     }
 
     // Danish subtitle search via the shared OpenSubtitles client, using
