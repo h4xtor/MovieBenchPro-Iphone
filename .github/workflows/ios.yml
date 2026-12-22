@@ -27,14 +27,49 @@ permissions:
   contents: read
 
 jobs:
+  # Testklippene genereres på Linux, hvor ffmpeg er gratis.
+  # Mac-minutterne skal bruges på at bygge og teste, ikke på at lave film.
+  fixtures:
+    name: Generér testklip
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Kontrollér ffmpeg
+        run: |
+          command -v ffmpeg || sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+          ffmpeg -version | head -n 1
+
+      - name: Generér
+        run: |
+          chmod +x fixtures/generer.sh
+          ./fixtures/generer.sh
+          ls -la fixtures/
+          du -sh fixtures/
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fixtures
+          path: fixtures/
+          if-no-files-found: error
+          retention-days: 7
+
   build-and-test:
     name: Byg og test (iPhone + iPad)
+    needs: fixtures
     runs-on: macos-15
     timeout-minutes: 30
 
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+
+      - name: Hent testklip
+        uses: actions/download-artifact@v4
+        with:
+          name: fixtures
+          path: fixtures
 
       - name: Værktøjer
         run: |
