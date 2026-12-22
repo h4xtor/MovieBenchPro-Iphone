@@ -8,10 +8,10 @@ Fra GitHub Actions ligger der to filer:
 
 | Fil | Kræver | Chromecast |
 |---|---|---|
-| `MovieBenchPro-ios16-unsigned.ipa` | iOS 16 eller nyere | Ja |
-| `MovieBenchPro-ios15-unsigned.ipa` | iOS 15 eller nyere | Nej |
+| `MovieBenchPro-ios16-unsigned.ipa` | iOS 16 eller nyere | Ja (Google Cast SDK 4.8.6) |
+| `MovieBenchPro-ios15-unsigned.ipa` | iOS 15 eller nyere | Ja (Google Cast SDK 4.8.4) |
 
-**Til din iPad mini 4 skal du bruge `ios15`-filen.** Din iPad kan højst køre iOS 15.8, og Chromecast-biblioteket fra Google kræver iOS 16. Derfor findes der en udgave uden Chromecast — alt andet i den er identisk.
+**Til din iPad mini 4 skal du bruge `ios15`-filen.** Din iPad kan højst køre iOS 15.8. Begge udgaver har Chromecast: iOS 16-udgaven bruger Google Cast SDK 4.8.6, og iOS 15-udgaven bruger den ældre officielle SDK 4.8.4, som stadig understøtter iOS 15. Alt andet er identisk.
 
 Filerne er **usignerede**. Det betyder, at de ikke kan installeres, som de ligger. Du skal selv signere dem med dit Apple-id, og det gør du med Sideloadly. Det tager cirka fem minutter første gang.
 
