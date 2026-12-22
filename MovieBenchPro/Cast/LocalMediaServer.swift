@@ -130,6 +130,10 @@ final class LocalMediaServer {
 
     private let fileURL: URL?
     private let subtitleData: Data?
+    /// Random per-server token embedded in both published paths. A new server
+    /// instance is created for every cast session, so the token rotates with
+    /// each session and other devices on the same Wi-Fi cannot guess the URL.
+    let pathToken = UUID().uuidString.lowercased()
     private let queue = DispatchQueue(label: "cast.local-media-server", qos: .utility)
 
     private var listener: NWListener?
@@ -146,11 +150,14 @@ final class LocalMediaServer {
         self.subtitleData = subtitleData
     }
 
-    /// The path the media file is served under.
+    /// The path the media file is served under, prefixed with the random token.
     var mediaPath: String {
         let ext = fileURL?.pathExtension.lowercased() ?? ""
-        return ext.isEmpty ? "/media" : "/media.\(ext)"
+        return ext.isEmpty ? "/\(pathToken)/media" : "/\(pathToken)/media.\(ext)"
     }
+
+    /// The path the WebVTT track is served under, with the same token prefix.
+    var subtitlePath: String { "/\(pathToken)/subs.vtt" }
 
     var mediaContentType: String {
         Self.mediaContentType(forPathExtension: fileURL?.pathExtension ?? "")
@@ -166,7 +173,7 @@ final class LocalMediaServer {
     /// URL handed to the TV for the WebVTT track, or nil when there are no cues.
     var subtitleURL: URL? {
         guard subtitleData != nil, let port else { return nil }
-        return URL(string: "http://\(Self.localIPv4Address()):\(port.rawValue)/subs.vtt")
+        return URL(string: "http://\(Self.localIPv4Address()):\(port.rawValue)\(subtitlePath)")
     }
 
     /// Starts listening on a random free port.
@@ -312,9 +319,9 @@ final class LocalMediaServer {
         }
         let isHead = method == "HEAD"
 
-        if path == mediaPath || path == "/media" {
+        if path == mediaPath {
             serveMedia(on: connection, id: id, rangeHeader: headers["range"], isHead: isHead)
-        } else if path == "/subs.vtt" {
+        } else if path == subtitlePath {
             serveSubtitles(on: connection, id: id, isHead: isHead)
         } else {
             finish(connection: connection, id: id, statusLine: "HTTP/1.1 404 Not Found")
