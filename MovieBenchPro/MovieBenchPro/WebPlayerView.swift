@@ -1,4 +1,4 @@
-import SwiftUI
+﻿import SwiftUI
 import WebKit
 
 struct WebPlayerRequest: Identifiable {
@@ -51,7 +51,7 @@ struct WebPlayerView: View {
     @ViewBuilder
     private func controlBar(stream: CapturedStream) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("Fundet strøm: \(StreamFilter.safe(stream.url))")
+            Text("Fundet strÃ¸m: \(StreamFilter.safe(stream.url))")
                 .font(.caption)
                 .foregroundColor(AppColors.textDim)
                 .lineLimit(1)
@@ -114,7 +114,7 @@ struct WebPlayerView: View {
             if model.isSearchingSubtitles {
                 HStack(spacing: 8) {
                     ProgressView()
-                    Text("Søger danske undertekster…")
+                    Text("SÃ¸ger danske underteksterâ€¦")
                         .foregroundColor(AppColors.textDim)
                 }
                 .accessibilityIdentifier("webspiller.henter")
@@ -203,17 +203,16 @@ final class WebPlayerModel: NSObject, ObservableObject, WKScriptMessageHandler, 
     }
 
     // Danish subtitle search via the shared OpenSubtitles client, using
-    // the page title parsed by TitleParser.
+    // the page title parsed by TitleParser (Builder 4's Sub/ port:
+    // parse(raw:fallback:) -> ParsedTitle).
     func searchDanishSubtitles() {
         let parsed = TitleParser.parse(
-            domTitle: pageTitle,
-            url: webView.url?.absoluteString,
-            ogTitle: nil,
-            h1: nil
+            raw: pageTitle,
+            fallback: webView.url?.absoluteString ?? ""
         )
-        let query = parsed.sane ? parsed.label() : (parsed.candidates().first ?? pageTitle)
+        let query = parsed.label
         guard !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-            controlMessage = "Kunne ikke finde en titel at søge efter."
+            controlMessage = "Kunne ikke finde en titel at sÃ¸ge efter."
             return
         }
         guard OpenSubtitlesClient.hasApiKey else {
@@ -441,127 +440,3 @@ private struct WebViewContainer: UIViewRepresentable {
     }
 }
 
-// MARK: - StreamFilter (Swift port of StreamFilter.java)
-//
-// Builder 4 owns MovieBenchPro/Sub/StreamFilter.swift with the same names.
-// This local fallback keeps the app compiling until that file lands, and
-// is removed then. It must never be used to weaken the real filter.
-enum StreamFilter {
-    private static var typedStore: [String: Bool] = [:]
-    private static let lock = NSLock()
-
-    static func typed(_ url: String?, contentType: String?) {
-        guard let url else { return }
-        lock.lock()
-        defer { lock.unlock() }
-        if typedStore.count > 200 {
-            typedStore.removeAll()
-        }
-        let lower = (contentType ?? "").lowercased()
-        let playlist = lower.contains("mpegurl") || lower.contains("dash+xml")
-        let existing = typedStore[url] ?? false
-        typedStore[url] = existing || playlist
-    }
-
-    static func isTyped(_ url: String?) -> Bool {
-        guard let url else { return false }
-        lock.lock()
-        defer { lock.unlock() }
-        return typedStore[url] != nil
-    }
-
-    static func isTypedPlaylist(_ url: String?) -> Bool {
-        guard let url else { return false }
-        lock.lock()
-        defer { lock.unlock() }
-        return typedStore[url] == true
-    }
-
-    static func isStream(_ url: String?) -> Bool {
-        guard let url else { return false }
-        if isTyped(url) { return true }
-        let lower = url.lowercased()
-        if lower.hasPrefix("blob:") || lower.hasPrefix("data:") || lower.hasPrefix("about:") {
-            return false
-        }
-        return lower.contains(".m3u8") || lower.contains(".mpd") || lower.contains(".mp4")
-            || lower.contains(".mkv") || lower.contains(".webm")
-            || lower.contains("format=m3u8") || lower.contains("/manifest")
-            || isInitSegment(url) || isOldFile(url)
-    }
-
-    static func isOldFile(_ url: String?) -> Bool {
-        guard let url else { return false }
-        let pattern = "\\.(avi|flv|mov|m4v)($|\\?)"
-        return url.range(of: pattern, options: .regularExpression) != nil
-    }
-
-    static func isInitSegment(_ url: String?) -> Bool {
-        let s = safe(url).lowercased()
-        guard let slash = s.lastIndex(of: "/") else { return false }
-        let name = String(s[s.index(after: slash)...])
-        return name.hasPrefix("init") && (name.contains(".m4s") || name.contains(".mp4"))
-    }
-
-    static func siblingPlaylists(_ url: String?) -> [String] {
-        let s = safe(url)
-        guard let slash = s.lastIndex(of: "/") else { return [] }
-        let dir = String(s[...slash])
-        return [dir + "master.m3u8", dir + "index.m3u8", dir + "playlist.m3u8"]
-    }
-
-    static func isCaptured(_ url: String?) -> Bool {
-        if isStream(url) { return true }
-        guard let url else { return false }
-        let lower = url.lowercased()
-        if lower.hasPrefix("blob:") || lower.hasPrefix("data:") || lower.hasPrefix("about:") {
-            return false
-        }
-        return lower.contains(".vtt") || lower.contains(".srt")
-    }
-
-    static func isAd(_ url: String?) -> Bool {
-        guard let url else { return false }
-        let u = url.lowercased()
-        let hosts = [
-            "doubleclick.net", "googlesyndication.com", "googleadservices.com", "adservice.google",
-            "adsystem.com", "amazon-adsystem", "popads.net", "popcash.net", "propellerads.com",
-            "exoclick.com", "exosrv.com", "juicyads.com", "trafficjunky.net", "trafficfactory",
-            "hilltopads.net", "adsterra.com", "onclckds.com", "clickadu.com", "mgid.com",
-            "revcontent.com", "zergnet.com", "adnxs.com", "openx.net", "pubmatic.com",
-            "criteo.com", "taboola.com", "outbrain.com", "adcash.com", "tsyndicate.com",
-            "pemsrv.com", "dtscout.com", "realsrv.com", "juicyads", "adnium.com",
-            "adpushup.com", "adroll.com", "adsafeprotected.com", "bidswitch.net", "casalemedia.com",
-            "contextweb.com", "crwdcntrl.net", "demdex.net", "dotomi.com", "emxdgt.com",
-            "exelator.com", "eyeota.net", "gumgum.com", "indexww.com", "inmobi.com",
-            "krxd.net", "lijit.com", "mathtag.com", "moatads.com", "nativo.com",
-            "netmng.com", "3lift.com", "sharethrough.com", "smaato.net", "smartadserver.com",
-            "spotxchange.com", "tapad.com", "teads.tv", "tremorhub.com", "triplelift.com",
-            "turn.com", "undertone.com", "vidoomy.com", "yieldmo.com", "zemanta.com",
-            "adform.net", "adition.com", "adocean.pl", "adotmob.com", "adskeeper.com",
-            "betweendigital.com", "bttrack.com", "clickagy.com", "cootlogix.com", "exdynsrv.com",
-            "exo2019.com", "hardsextube", "jads.co", "javbucks", "juicyads2.com",
-            "linkbucks", "loomou.com", "madadsmedia.com", "nster.net", "pemsrv.net",
-            "pemsrv2.com", "popmyads.com", "popwin.net", "revenuehits.com", "srv-ad.com", "syndicationex.com",
-            "topadvert.ru", "traffic-media.co", "trafficstars.com", "tsyndicate.net", "unlimads.com",
-            "xlivrdr.com", "zaparena.site", "zergnet", "zonatrafego",
-        ]
-        for host in hosts where u.contains(host) {
-            return true
-        }
-        return u.contains("/ads/") || u.contains("/adserver/") || u.contains("/popunder")
-    }
-
-    /// Host and path only, never the query. Stream URLs carry expiring
-    /// ?s= tokens, so this is the only form allowed in a log line or toast.
-    static func safe(_ url: String?) -> String {
-        guard var value = url else { return "" }
-        if let cut = value.firstIndex(of: "?") {
-            value = String(value[..<cut])
-        }
-        if let cut = value.firstIndex(of: "#") {
-            value = String(value[..<cut])
-        }
-        return value
-    }
-}
