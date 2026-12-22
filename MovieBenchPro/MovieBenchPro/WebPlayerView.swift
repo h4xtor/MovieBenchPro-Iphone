@@ -20,6 +20,7 @@ struct WebPlayerView: View {
 
     @Environment(\.dismiss) private var dismiss
     @StateObject private var model: WebPlayerModel
+    @State private var showingCastPicker = false
 
     init(
         request: WebPlayerRequest,
@@ -62,6 +63,16 @@ struct WebPlayerView: View {
             }
         }
         .accessibilityIdentifier("skaerm.webspiller")
+        .sheet(isPresented: $showingCastPicker) {
+            if let session = model.castSession {
+                CastView(playerController: model.playerController, castModel: session)
+            }
+        }
+        .onChange(of: showingCastPicker) { presented in
+            if !presented {
+                model.flushPendingCast()
+            }
+        }
         .onAppear {
             model.load(urlString: request.url)
         }
@@ -70,7 +81,7 @@ struct WebPlayerView: View {
     @ViewBuilder
     private func controlBar(stream: CapturedStream) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("Fundet strÃ¸m: \(StreamFilter.safe(stream.url))")
+            Text("Fundet strøm: \(StreamFilter.safe(stream.url))")
                 .font(.caption)
                 .foregroundColor(AppColors.textDim)
                 .lineLimit(1)
@@ -121,7 +132,7 @@ struct WebPlayerView: View {
             if model.isSearchingSubtitles {
                 HStack(spacing: 8) {
                     ProgressView()
-                    Text("SÃ¸ger danske underteksterâ€¦")
+                    Text("Søger danske undertekster…")
                         .foregroundColor(AppColors.textDim)
                 }
                 .accessibilityIdentifier("webspiller.henter")
@@ -135,6 +146,19 @@ struct WebPlayerView: View {
         }
         .padding(12)
         .background(AppColors.surface)
+    }
+
+    private func castStream(stream: CapturedStream) {
+        guard let session = model.castSession else { return }
+        // Not connected yet: open the TV picker first, then send the stream.
+        if session.state == .idle && session.devices.isEmpty {
+            showingCastPicker = true
+            model.pendingCastStream = stream
+            model.pendingCastTitle = model.pageTitle.isEmpty ? request.siteName : model.pageTitle
+            return
+        }
+        let title = model.pageTitle.isEmpty ? request.siteName : model.pageTitle
+        model.castStream(stream, title: title)
     }
 
     private func playInApp(stream: CapturedStream) {
@@ -183,8 +207,8 @@ private struct WebViewContainer: UIViewRepresentable {
         // Navigation is driven by the model from onAppear.
     }
 
-    static func dismantleUIView(_ uiView: WKWebView, coordinator: Coordinator) -> Bool {
-        false
+    static func dismantleUIView(_ uiView: WKWebView, coordinator: Coordinator) {
+        // The shared web view must survive layout changes; nothing to tear down.
     }
 }
 
