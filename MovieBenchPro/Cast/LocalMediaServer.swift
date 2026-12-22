@@ -1,4 +1,4 @@
-#if canImport(GoogleCast)
+﻿#if canImport(GoogleCast)
 // LocalMediaServer.swift
 // Minimal HTTP server (Network.framework only) that hands exactly one local
 // media file plus its WebVTT subtitle track to the TV receiver. The listener
@@ -365,7 +365,7 @@ final class LocalMediaServer {
     }
 
     /// Reads the file in 256 KiB chunks; the whole file is never held in memory.
-    private func sendFileBody(fileURL: URL, on connection: NWConnection, id: UUID, range ResolvedRange) {
+    private func sendFileBody(fileURL: URL, on connection: NWConnection, id: UUID, range: ResolvedRange) {
         guard let handle = try? FileHandle(forReadingFrom: fileURL) else {
             close(connection, id: id)
             return
