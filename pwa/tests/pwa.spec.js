@@ -1,0 +1,234 @@
+import { test, expect } from '@playwright/test';
+import fs from 'node:fs';
+import path from 'node:path';
+
+const FIXTURES = process.env.MBP_FIXTURES_DIR
+  ? path.resolve(process.env.MBP_FIXTURES_DIR)
+  : path.resolve('..', 'fixtures');
+
+const HIGH_1252 = [
+  0x20ac, 0xfffd, 0x201a, 0x0192, 0x201e, 0x2026, 0x2020, 0x2021,
+  0x02c6, 0x2030, 0x0160, 0x2039, 0x0152, 0xfffd, 0x017d, 0xfffd,
+  0xfffd, 0x2018, 0x2019, 0x201c, 0x201d, 0x2022, 0x2013, 0x2014,
+  0x02dc, 0x2122, 0x0161, 0x203a, 0x0153, 0xfffd, 0x017e, 0x0178,
+];
+
+function origin() {
+  return new URL(String(test.info().project.use.baseURL)).origin;
+}
+
+function fixtureUrl(name) {
+  return `${origin()}/fixtures/${name}`;
+}
+
+function fixtureFile(name) {
+  return path.join(FIXTURES, name);
+}
+
+function decodeFixture(name) {
+  const bytes = fs.readFileSync(fixtureFile(name));
+  if (name.includes('utf16')) return bytes.toString('utf16le').replace(/^\uFEFF/, '');
+  if (name.includes('1252')) {
+    let out = '';
+    for (const byte of bytes) {
+      out += String.fromCharCode(byte < 0x80 || byte > 0x9f ? byte : HIGH_1252[byte - 0x80]);
+    }
+    return out.replace(/^\uFEFF/, '');
+  }
+  return bytes.toString('utf8').replace(/^\uFEFF/, '');
+}
+
+function firstCue(name) {
+  const text = decodeFixture(name)
+    .replace(/\r\n?/g, '\n')
+    .replace(/^\uFEFF/, '');
+  for (const block of text.split(/\n[ \t]*\n(?:[ \t]*\n)*/)) {
+    const lines = block.split('\n').map((line) => line.trim());
+    const index = lines.findIndex((line) => line.includes('-->'));
+    if (index < 0) continue;
+    const stamp = /(\d+):(\d{2}):(\d{2})[.,](\d{1,3})/.exec(lines[index]);
+    if (!stamp) continue;
+    const startMs = (Number(stamp[1]) * 60 + Number(stamp[2])) * 60000
+      + Number(stamp[3]) * 1000 + Number(stamp[4].padEnd(3, '0'));
+    const cueText = lines.slice(index + 1).join('\n').trim();
+    if (cueText) return { startMs, text: cueText };
+  }
+  throw new Error(`No cue in ${name}`);
+}
+
+async function openPlayerWithClip(page) {
+  await page.goto('/pwa/');
+  await page.getByTestId('bibliotek.linkfelt').fill(fixtureUrl('ur.mp4'));
+  await page.getByTestId('bibliotek.importlink').click();
+  await expect(page.getByTestId('skaerm.spiller')).toBeVisible();
+  await page.waitForFunction(() => document.getElementById('video').readyState >= 1, null, {
+    timeout: 20000,
+  });
+}
+
+async function loadSubtitles(page, name) {
+  await page.getByTestId('tekst.import').click();
+  await page.locator('#tekst-fil').setInputFiles(fixtureFile(name));
+  await expect(page.getByTestId('tekst.besked')).toContainText('Tekst indlæst');
+}
+
+async function seekTo(page, ms) {
+  await page.evaluate((value) => {
+    const video = document.getElementById('video');
+    video.currentTime = value / 1000;
+    video.dispatchEvent(new Event('timeupdate'));
+  }, ms);
+}
+
+test('forsiden indlæser med dansk tom-tilstand', async ({ page }) => {
+  await page.goto('/pwa/');
+  await expect(page.getByTestId('skaerm.bibliotek')).toBeVisible();
+  await expect(page.getByTestId('bibliotek.tom')).toBeVisible();
+  await expect(page.getByTestId('bibliotek.tom')).toContainText('Ingen film endnu');
+  await expect(page.getByTestId('bibliotek.importvideo')).toBeVisible();
+  await expect(page.getByTestId('bibliotek.importlink')).toBeVisible();
+  await expect(page.locator('[data-testid="spiller.airplay"]')).toBeHidden();
+  await expect(page.locator('text=Chromecast')).toHaveCount(0);
+});
+
+test('manifestet indlæses med display standalone', async ({ page, request }) => {
+  await page.goto('/pwa/');
+  const response = await request.get('/pwa/manifest.webmanifest');
+  expect(response.ok()).toBeTruthy();
+  const manifest = await response.json();
+  expect(manifest.display).toBe('standalone');
+  expect(manifest.background_color).toBe('#08090F');
+  expect(manifest.theme_color).toBe('#08090F');
+  expect(Array.isArray(manifest.icons)).toBeTruthy();
+  expect(manifest.icons.length).toBeGreaterThanOrEqual(3);
+});
+
+test('service worker registreres og cacher app-skallet', async ({ page }) => {
+  await page.goto('/pwa/');
+  const registered = await page.evaluate(async () => {
+    const registration = await navigator.serviceWorker.register('./sw.js');
+    await navigator.serviceWorker.ready;
+    return Boolean(registration.active);
+  });
+  expect(registered).toBe(true);
+  await page.reload();
+  await expect.poll(() => page.evaluate(() => Boolean(navigator.serviceWorker?.controller)), {
+    timeout: 20000,
+  }).toBe(true);
+  const name = await page.evaluate(() => navigator.serviceWorker.controller?.scriptURL || '');
+  expect(name).toContain('sw.js');
+});
+
+test('et videolink åbner afspilleren', async ({ page }) => {
+  await openPlayerWithClip(page);
+  await expect(page.getByTestId('spiller.status')).toHaveText(/Pause|Forbinder|Indlæser/);
+  await expect(page.getByTestId('film-navn')).toContainText('ur.mp4');
+});
+
+test('SRT med æ, ø og å vises korrekt', async ({ page }) => {
+  await openPlayerWithClip(page);
+  const cue = firstCue('tekst.srt');
+  await loadSubtitles(page, 'tekst.srt');
+  await seekTo(page, cue.startMs + 50);
+  await expect(page.getByTestId('spiller.tekst')).toHaveText(cue.text);
+});
+
+test('UTF-16LE VTT afkodes korrekt', async ({ page }) => {
+  await openPlayerWithClip(page);
+  const cue = firstCue('tekst-utf16.vtt');
+  await loadSubtitles(page, 'tekst-utf16.vtt');
+  await seekTo(page, cue.startMs + 50);
+  await expect(page.getByTestId('spiller.tekst')).toHaveText(cue.text);
+});
+
+test('Windows-1252 SRT afkodes korrekt med æ, ø og å', async ({ page }) => {
+  await openPlayerWithClip(page);
+  const cue = firstCue('tekst-1252.srt');
+  await loadSubtitles(page, 'tekst-1252.srt');
+  await seekTo(page, cue.startMs + 50);
+  await expect(page.getByTestId('spiller.tekst')).toHaveText(cue.text);
+  expect(cue.text).toMatch(/[æøå]/i);
+});
+
+test('forskydning, størrelse og til/fra virker', async ({ page }) => {
+  await openPlayerWithClip(page);
+  const cue = firstCue('tekst.srt');
+  await loadSubtitles(page, 'tekst.srt');
+  await seekTo(page, cue.startMs + 50);
+  await expect(page.getByTestId('spiller.tekst')).toHaveText(cue.text);
+
+  for (let i = 0; i < 3; i += 1) await page.getByTestId('tekst.tilbage').click();
+  await expect(page.getByTestId('tekst.forskydning')).toHaveText('-0,3 s');
+  await expect(page.getByTestId('spiller.tekst')).toHaveText('');
+
+  for (let i = 0; i < 3; i += 1) await page.getByTestId('tekst.frem').click();
+  await expect(page.getByTestId('tekst.forskydning')).toHaveText('+0,0 s');
+  await expect(page.getByTestId('spiller.tekst')).toHaveText(cue.text);
+
+  const before = await page.getByTestId('spiller.tekst').evaluate((element) =>
+    parseFloat(getComputedStyle(element).fontSize)
+  );
+  await page.getByTestId('tekst.stoerre').click();
+  const after = await page.getByTestId('spiller.tekst').evaluate((element) =>
+    parseFloat(getComputedStyle(element).fontSize)
+  );
+  expect(after).toBeGreaterThan(before);
+
+  await page.getByTestId('tekst.til').click();
+  await expect(page.getByTestId('spiller.tekst')).toHaveText('');
+  await page.getByTestId('tekst.til').click();
+  await expect(page.getByTestId('spiller.tekst')).toHaveText(cue.text);
+});
+
+test('play og pause skifter tilstanden', async ({ page }) => {
+  await openPlayerWithClip(page);
+  await page.getByTestId('spiller.afspil').click();
+  await expect(page.getByTestId('spiller.status')).toHaveText('Afspiller');
+  await expect(page.getByTestId('spiller.afspil')).toHaveText('Pause');
+  await page.getByTestId('spiller.afspil').click();
+  await expect(page.getByTestId('spiller.status')).toHaveText('Pause');
+  await expect(page.getByTestId('spiller.afspil')).toHaveText('Afspil');
+});
+
+test('ugyldig kilde giver dansk fejlbesked', async ({ page }) => {
+  await page.goto('/pwa/');
+  await page.getByTestId('bibliotek.linkfelt').fill(fixtureUrl('filen-findes-ikke.mp4'));
+  await page.getByTestId('bibliotek.importlink').click();
+  await expect(page.getByTestId('skaerm.spiller')).toBeVisible();
+  await expect(page.getByTestId('spiller.fejl')).toBeVisible();
+  await expect(page.getByTestId('spiller.fejl')).toContainText(
+    /Serveren svarede med en fejl|Kunne ikke hente videoen|Formatet kan ikke afspilles/
+  );
+  await expect(page.getByTestId('spiller.status')).toHaveText('Fejl');
+});
+
+test('skærmbilleder af alle skærme i stående og liggende', async ({ page }) => {
+  const sizes = [
+    { name: 'portraet', width: 390, height: 844 },
+    { name: 'liggende', width: 844, height: 390 },
+  ];
+
+  for (const size of sizes) {
+    await page.setViewportSize({ width: size.width, height: size.height });
+
+    await page.goto('/pwa/');
+    await expect(page.getByTestId('skaerm.bibliotek')).toBeVisible();
+    await page.screenshot({
+      path: `test-results/screenshots/bibliotek-${size.name}.png`,
+      fullPage: false,
+    });
+
+    await openPlayerWithClip(page);
+    await page.screenshot({
+      path: `test-results/screenshots/spiller-${size.name}.png`,
+      fullPage: false,
+    });
+
+    await page.getByTestId('nav.indstillinger').click();
+    await expect(page.getByTestId('skaerm.indstillinger')).toBeVisible();
+    await page.screenshot({
+      path: `test-results/screenshots/indstillinger-${size.name}.png`,
+      fullPage: false,
+    });
+  }
+});
