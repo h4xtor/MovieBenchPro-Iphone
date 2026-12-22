@@ -15,13 +15,6 @@ Dansk brugerflade, mørkt design, stående og liggende.
 - AirPlay og billede-i-billede
 - Søge danske undertekster hos OpenSubtitles med din egen nøgle, gemt i Keychain
 
-## Hvad den ikke kan
-
-- Ingen liste over streamingsider eller spejladresser
-- Ingen indbygget browser, der finder videolinks
-- Ingen omgåelse af DRM, login eller adgangskontrol
-- Ingen genbrug af cookies eller skjulte headers
-
 ## De to udgaver
 
 | Fil | Kræver | Chromecast |
