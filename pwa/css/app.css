@@ -92,7 +92,7 @@ body[data-view="indstillinger"] #view-indstillinger {
 }
 
 .katalog-indhold {
-  width: min(100%, 1100px);
+  width: min(100%, 1400px);
 }
 
 .katalog-soeg {
@@ -105,16 +105,48 @@ body[data-view="indstillinger"] #view-indstillinger {
   background: var(--bg);
   color: var(--text);
   font: inherit;
-  font-size: 15px;
+  font-size: 16px;
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+.katalog-soeg::placeholder {
+  color: var(--text-dim);
+  opacity: 0.8;
+}
+
+.katalog-soeg:focus {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+  border-color: var(--accent);
+}
+
+.katalog-recent-sektion[hidden] {
+  display: none;
+}
+
+.katalog-recent-sektion h2 {
+  margin: 0 0 10px;
+  font-size: 16px;
 }
 
 .katalog-recent {
   display: flex;
+  flex-wrap: nowrap;
   gap: 8px;
-  flex-wrap: wrap;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+  padding-bottom: 2px;
+}
+
+.katalog-recent::-webkit-scrollbar {
+  display: none;
 }
 
 .katalog-recent-chip {
+  flex: 0 0 auto;
   min-height: 44px;
   padding: 0 14px;
   border: 1px solid var(--surface-alt);
@@ -123,41 +155,103 @@ body[data-view="indstillinger"] #view-indstillinger {
   color: var(--text);
   font: inherit;
   font-size: 14px;
+  white-space: nowrap;
   cursor: pointer;
+  touch-action: manipulation;
+}
+
+.katalog-recent-chip:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
 
 .katalog-liste {
+  --katalog-kolonner: 2;
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(var(--katalog-kolonner), minmax(0, 1fr));
   gap: 12px;
   margin-bottom: 18px;
 }
 
+.katalog-liste[data-kolonner="3"] {
+  --katalog-kolonner: 3;
+}
+
+.katalog-liste[data-kolonner="4"] {
+  --katalog-kolonner: 4;
+}
+
+.katalog-liste[data-kolonner="5"] {
+  --katalog-kolonner: 5;
+}
+
 .katalog-sektion {
   grid-column: 1 / -1;
-  margin-top: 10px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+  margin: 12px 0 0;
   color: var(--text-dim);
   font-size: 12px;
   font-weight: 700;
   letter-spacing: 0.06em;
+  overflow-wrap: anywhere;
+}
+
+.katalog-sektion:first-child {
+  margin-top: 0;
+}
+
+.katalog-sektion-dansk {
+  color: var(--accent);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
 }
 
 .katalog-kort {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  width: 100%;
   min-height: 96px;
   padding: 14px;
   border: 1px solid var(--surface-alt);
   border-radius: 14px;
   background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
   cursor: pointer;
+  touch-action: manipulation;
+}
+
+.katalog-kort:active {
+  transform: translateY(1px);
+  border-color: var(--accent);
+}
+
+.katalog-kort:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+@media (hover: hover) {
+  .katalog-kort:hover {
+    border-color: var(--accent);
+  }
 }
 
 .katalog-navn {
+  display: block;
   font-weight: 700;
   font-size: 16px;
   overflow-wrap: anywhere;
 }
 
 .katalog-note-lille {
+  display: block;
   margin-top: 4px;
   color: var(--text-dim);
   font-size: 13px;
@@ -165,10 +259,40 @@ body[data-view="indstillinger"] #view-indstillinger {
 }
 
 .katalog-spejl-badge {
+  display: block;
   margin-top: 8px;
   color: var(--accent);
   font-size: 12px;
   font-weight: 600;
+}
+
+/* Mirror chooser (sheet on phones, centred dialog from 600px) */
+
+.katalog-spejl-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding: 16px max(16px, env(safe-area-inset-right, 0px))
+    calc(16px + env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px));
+  background: rgba(8, 9, 15, 0.74);
+  -webkit-backdrop-filter: blur(4px);
+  backdrop-filter: blur(4px);
+}
+
+.katalog-spejl-overlay .katalog-spejl-panel {
+  width: min(100%, 480px);
+  max-height: min(82dvh, 640px);
+  margin: 0;
+  padding: 20px;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  border-radius: 20px 20px 16px 16px;
+  background: var(--surface);
+  border: 1px solid var(--surface-alt);
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.55);
 }
 
 .katalog-spejl-panel {
@@ -178,10 +302,41 @@ body[data-view="indstillinger"] #view-indstillinger {
   gap: 10px;
 }
 
+.katalog-spejl-titel {
+  margin: 0;
+  font-size: 20px;
+  overflow-wrap: anywhere;
+}
+
+.katalog-spejl-hint {
+  margin: 0;
+  color: var(--text-dim);
+  font-size: 13px;
+}
+
+.katalog-spejl-valg {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 4px;
+}
+
 .katalog-spejl-knap {
   justify-content: flex-start;
+  width: 100%;
   overflow-wrap: anywhere;
   text-align: left;
+  background: var(--surface-alt);
+  border-color: var(--surface-alt);
+}
+
+.katalog-spejl-knap:first-child {
+  border-color: var(--accent);
+}
+
+.katalog-spejl-knap:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
 
 .katalog-note {
@@ -190,15 +345,29 @@ body[data-view="indstillinger"] #view-indstillinger {
   font-size: 14px;
 }
 
-@media (min-width: 640px) {
+@media (min-width: 600px) {
   .katalog-liste {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    --katalog-kolonner: 3;
+  }
+
+  .katalog-spejl-overlay {
+    align-items: center;
+  }
+
+  .katalog-spejl-overlay .katalog-spejl-panel {
+    border-radius: 20px;
   }
 }
 
-@media (min-width: 960px) {
+@media (min-width: 900px) {
   .katalog-liste {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    --katalog-kolonner: 4;
+  }
+}
+
+@media (min-width: 1200px) {
+  .katalog-liste {
+    --katalog-kolonner: 5;
   }
 }
 

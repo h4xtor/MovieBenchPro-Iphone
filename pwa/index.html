@@ -34,7 +34,7 @@
 
         <section id="katalog-recent-sektion" class="kort" hidden>
           <h2 id="katalog-recent-overskrift">Senest brugte</h2>
-          <div id="katalog-recent" class="katalog-recent" data-testid="katalog.recent"></div>
+          <div id="katalog-recent" class="katalog-recent" data-testid="katalog.recents"></div>
         </section>
 
         <div id="katalog-liste" class="katalog-liste" data-testid="katalog.liste"></div>
@@ -42,9 +42,10 @@
 
         <div class="kort">
           <p class="katalog-note">
-            Browseren må på grund af Same-Origin Policy ikke opsnappe videolinks fra andre
-            sider inde i en iframe. Åbn siden i en ny fane, kopier streamlinket derfra, og
-            indsæt det under Bibliotek for at afspille direkte i appen.
+            Browseren kan ikke hente videoen ud af siden selv — kopiér videolinket og indsæt det her.
+            På grund af Same-Origin Policy kan appen ikke læse videolinks fra en side, der vises i en
+            iframe. Åbn derfor siden i en ny fane, kopiér streamlinket derfra, og indsæt det under
+            Bibliotek for at afspille direkte i appen.
           </p>
           <a class="knap primær" href="#bibliotek" id="katalog-til-link" data-testid="katalog.tillink">Indsæt streamlink</a>
         </div>
