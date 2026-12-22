@@ -111,7 +111,7 @@ final class PlayerController: ObservableObject {
         }
     }
 
-    init(library: LibraryStore?, defaultSubtitleSizeStep: Int) {
+    init(library: LibraryStore?, defaultSubtitleSizeStep: Int, castSession: CastSessionModel? = nil) {
         self.library = library
         var timeline = SubtitleTimeline(cues: [])
         timeline.isEnabled = true
@@ -119,7 +119,9 @@ final class PlayerController: ObservableObject {
         timeline.shiftMs = 0
         self.subtitleTimeline = timeline
 
-        if CastAvailability.isSupported, let cast = CastAvailability.make() {
+        if let castSession {
+            self.castModel = castSession
+        } else if CastAvailability.isSupported, let cast = CastAvailability.make() {
             self.castModel = CastSessionModel(controller: cast)
         } else {
             self.castModel = nil

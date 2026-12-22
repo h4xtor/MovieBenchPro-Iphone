@@ -16,11 +16,19 @@ final class WebPlayerModel: NSObject, ObservableObject, WKScriptMessageHandler, 
     let webView: WKWebView
     let library: LibraryStore?
     let castSession: CastSessionModel?
+    let playerController: PlayerController
+    var pendingCastStream: CapturedStream?
+    var pendingCastTitle: String?
     private var searchTask: Task<Void, Never>?
 
     init(library: LibraryStore?, castSession: CastSessionModel?) {
         self.library = library
         self.castSession = castSession
+        self.playerController = PlayerController(
+            library: library,
+            defaultSubtitleSizeStep: 1,
+            castSession: castSession
+        )
         let configuration = WKWebViewConfiguration()
         let userContentController = WKUserContentController()
         userContentController.addUserScript(
@@ -32,12 +40,17 @@ final class WebPlayerModel: NSObject, ObservableObject, WKScriptMessageHandler, 
         )
         configuration.userContentController = userContentController
         configuration.allowsInlineMediaPlayback = true
+        configuration.websiteDataStore = .nonPersistent()
         webView = WKWebView(frame: .zero, configuration: configuration)
         super.init()
         webView.navigationDelegate = self
         webView.uiDelegate = self
         webView.allowsBackForwardNavigationGestures = true
         userContentController.add(self, name: "moviebench")
+    }
+
+    deinit {
+        webView.configuration.userContentController.removeScriptMessageHandler(forName: "moviebench")
     }
 
     func load(urlString: String) {
@@ -52,9 +65,12 @@ final class WebPlayerModel: NSObject, ObservableObject, WKScriptMessageHandler, 
         )
     }
 
-    // Casts a captured remote stream directly (HLS/DASH Content-Type via
-    // loadStream when the stream's type is known). Only available when
-    // CastAvailability.isSupported; no-op otherwise.
+    // Casts a captured remote stream directly to the TV (HLS/DASH
+    // Content-Type when the stream's type is known). Uses the
+    // stream-capable controller from CastAvailability; if the user is not
+    // connected yet, the TV picker opens first and the stream is sent
+    // once a connection is made (see PlayerController.castStream).
+    // Only available when CastAvailability.isSupported; otherwise no-op.
     func castStream(_ stream: CapturedStream, title: String) {
         guard let url = URL(string: stream.url) else { return }
         stopCapturedPlayback()
@@ -63,8 +79,15 @@ final class WebPlayerModel: NSObject, ObservableObject, WKScriptMessageHandler, 
             return
         }
         guard CastAvailability.isSupported,
-              let cast = CastAvailability.make(),
-              let session = castSession else { return }
+              let streamController = CastAvailability.makeStreamCapable() else {
+            controlMessage = AppPlaybackError.castNotFound.message
+            return
+        }
+        guard let session = castSession, session.state != .idle || !session.devices.isEmpty else {
+            // Not connected yet: the view opens the TV picker; the stream
+            // is sent from flushPendingCast() once a connection exists.
+            return
+        }
         let contentType: String?
         if stream.url.lowercased().contains(".m3u8") {
             contentType = "application/vnd.apple.mpegurl"
@@ -73,7 +96,7 @@ final class WebPlayerModel: NSObject, ObservableObject, WKScriptMessageHandler, 
         } else {
             contentType = nil
         }
-        session.loadStream(
+        streamController.loadStream(
             url: url,
             title: title,
             startMs: 0,
@@ -82,6 +105,14 @@ final class WebPlayerModel: NSObject, ObservableObject, WKScriptMessageHandler, 
             contentTypeOverride: contentType
         )
         controlMessage = "Sender til TV…"
+    }
+
+    // Sends a cast that was queued while the TV picker was open.
+    func flushPendingCast() {
+        guard let stream = pendingCastStream, let title = pendingCastTitle else { return }
+        pendingCastStream = nil
+        pendingCastTitle = nil
+        castStream(stream, title: title)
     }
 
     // Container check via Builder 4's ContainerGate (Sub/): only streams
@@ -107,7 +138,7 @@ final class WebPlayerModel: NSObject, ObservableObject, WKScriptMessageHandler, 
         )
         let query = parsed.label
         guard !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-            controlMessage = "Kunne ikke finde en titel at sÃ¸ge efter."
+            controlMessage = "Kunne ikke finde en titel at søge efter."
             return
         }
         guard OpenSubtitlesClient.hasApiKey else {
