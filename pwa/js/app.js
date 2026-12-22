@@ -70,6 +70,8 @@ const ui = {
   lastError: null,
 };
 
+let uiLoadId = 0;
+
 function hashId(prefix, value) {
   let hash = 2166136261;
   for (let i = 0; i < value.length; i += 1) {
@@ -170,6 +172,8 @@ function resetSubtitlesForLoad() {
 }
 
 async function preparePlayback({ id, title, src, kind, file = null, mime = '' }) {
+  uiLoadId += 1;
+  const mine = uiLoadId;
   clearPlayerError();
   clearImportError();
   resetSubtitlesForLoad();
@@ -181,7 +185,9 @@ async function preparePlayback({ id, title, src, kind, file = null, mime = '' })
   ui.currentFile = file;
   ui.durationSeconds = 0;
   ui.lastResumeAt = 0;
-  ui.isFavorite = await store.isFavorite(id);
+  const favorite = await store.isFavorite(id);
+  if (mine !== uiLoadId) return;
+  ui.isFavorite = favorite;
   updateFavoriteButton();
   dom.filmNavn.textContent = title;
   dom.statusTekst.textContent = stateText('connecting');
@@ -189,10 +195,12 @@ async function preparePlayback({ id, title, src, kind, file = null, mime = '' })
   setView('spiller');
 
   const storedShift = await store.getSetting(`shift:${id}`, 0);
+  if (mine !== uiLoadId) return;
   ui.shiftMs = Math.min(60000, Math.max(-60000, Number(storedShift) || 0));
   updateSubtitleControls();
 
   const startMs = await store.getResume(id);
+  if (mine !== uiLoadId) return;
   player.load({ src, mime, id, title, kind, startMs });
   await store.upsertHistory({
     id,
