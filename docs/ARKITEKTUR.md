@@ -258,8 +258,76 @@ Vi genererer selv tre klip med `ffmpeg` i CI og lægger dem i repoet under `fixt
 
 Klipene er under 200 KB hver. Intet materiale, vi ikke selv har lavet.
 
-## 11. Branches og ejerskab
+## 10b. Accessibility-identifikatorer — kontrakten mellem app og UI-test
 
+Builder 1 sætter `.accessibilityIdentifier` på hvert element herunder. Builder 4 skriver kliktest imod præcis disse navne. Stavningen må ikke afvige.
+
+**Skærme**
+
+| Identifikator | Skærm |
+|---|---|
+| `skaerm.bibliotek` | Forsiden med historik og favoritter |
+| `skaerm.spiller` | Afspilleren |
+| `skaerm.indstillinger` | Indstillinger |
+| `skaerm.import` | Import af fil eller link |
+| `skaerm.cast` | Valg af TV |
+
+**Bibliotek**
+
+| Identifikator | Element |
+|---|---|
+| `bibliotek.importvideo` | Knap: Åbn video |
+| `bibliotek.importlink` | Knap: Indsæt link |
+| `bibliotek.historik` | Liste: Historik |
+| `bibliotek.favoritter` | Liste: Favoritter |
+| `bibliotek.tom` | Tekst når listen er tom |
+
+**Afspiller**
+
+| Identifikator | Element |
+|---|---|
+| `spiller.afspil` | Afspil / Pause (skifter navn) |
+| `spiller.tilbage30` | −30 sekunder |
+| `spiller.frem30` | +30 sekunder |
+| `spiller.tidslinje` | Tidslinje |
+| `spiller.fuldskaerm` | Fuldskærm |
+| `spiller.status` | Tekst med tilstanden, fx "Afspiller" |
+| `spiller.fejl` | Fejlbesked, når der er en fejl |
+| `spiller.tekst` | Undertekstlaget |
+
+**Undertekster**
+
+| Identifikator | Element |
+|---|---|
+| `tekst.til` | Slå undertekster til/fra |
+| `tekst.stoerre` | Større tekst |
+| `tekst.mindre` | Mindre tekst |
+| `tekst.frem` | Skub teksten frem (+0,1 s) |
+| `tekst.tilbage` | Skub teksten tilbage (−0,1 s) |
+| `tekst.forskydning` | Viser forskydningen, fx "+0,3 s" |
+
+**Cast**
+
+| Identifikator | Element |
+|---|---|
+| `cast.knap` | Åbn TV-valg (findes ikke i iOS 15-udgaven) |
+| `cast.enhed` | Én enhed i listen |
+| `cast.forbind` | Forbind til valgt enhed |
+| `cast.stop` | Stop cast |
+| `cast.dansk` | "Dansk aktiv" — vises først når TV'et bekræfter sporet |
+| `cast.status` | Cast-tilstand |
+
+**Indstillinger**
+
+| Identifikator | Element |
+|---|---|
+| `indstillinger.tekststoerrelse` | Standardstørrelse på undertekster |
+| `indstillinger.noegle` | Felt til OpenSubtitles-nøgle |
+| `indstillinger.gemnoegle` | Gem nøglen i Keychain |
+| `indstillinger.sletnoegle` | Slet nøglen |
+| `indstillinger.ryddata` | Slet historik og favoritter |
+
+## 11. Branches og ejerskab
 | Branch | Ejer | Filer |
 |---|---|---|
 | `apple` | Builder 1 | `MovieBenchPro/` (SwiftUI, afspilning, import, AirPlay, PiP, IPA) |
