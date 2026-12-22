@@ -1,10 +1,10 @@
-import Foundation
+﻿import Foundation
 
 /// Byte to text conversion for subtitle files.
 ///
 /// The order in `decode` is the contract from docs/ARKITEKTUR.md section 4 and
 /// must not be rearranged: BOM, declared charset, null-byte heuristic, strict
-/// UTF-8, then Windows-1252. Danish letters (æ ø å Æ Ø Å) have to survive every
+/// UTF-8, then Windows-1252. Danish letters (Ã¦ Ã¸ Ã¥ Ã† Ã˜ Ã…) have to survive every
 /// path.
 enum SubtitleTextDecoder {
 
@@ -113,7 +113,8 @@ enum SubtitleTextDecoder {
         case "iso-8859-1", "iso8859-1", "latin1", "latin-1":
             return String(data: Data(bytes), encoding: .isoLatin1)
         case "iso-8859-15", "iso8859-15", "latin9", "latin-9":
-            return String(data: Data(bytes), encoding: .isoLatin9)
+            let cf = CFStringConvertEncodingToNSStringEncoding(CFStringEncoding(CFStringEncodings.isoLatin9.rawValue))
+            return String(data: Data(bytes), encoding: String.Encoding(rawValue: cf))
         default:
             // Unknown label: fall through to the heuristic and UTF-8 steps.
             return nil

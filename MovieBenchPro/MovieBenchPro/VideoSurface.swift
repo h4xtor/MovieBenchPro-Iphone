@@ -1,4 +1,4 @@
-import AVFoundation
+﻿import AVFoundation
 import AVKit
 import SwiftUI
 import UIKit
@@ -81,9 +81,10 @@ final class PictureInPictureManager: NSObject, ObservableObject, AVPictureInPict
     init(playerLayer: AVPlayerLayer?) {
         super.init()
         if let playerLayer, AVPictureInPictureController.isPictureInPictureSupported() {
-            let created = AVPictureInPictureController(playerLayer: playerLayer)
-            created.delegate = self
-            controller = created
+            if let created = AVPictureInPictureController(playerLayer: playerLayer) {
+                created.delegate = self
+                controller = created
+            }
         }
     }
 
