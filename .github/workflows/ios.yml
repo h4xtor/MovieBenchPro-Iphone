@@ -145,6 +145,8 @@ jobs:
             -destination "id=${{ steps.sims.outputs.iphone }}" \
             -derivedDataPath build \
             -resultBundlePath results/ui-iphone.xcresult \
+            -test-timeouts-enabled YES \
+            -default-test-execution-time-allowance 90 \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO \
             -only-testing:MovieBenchProUITests
 
@@ -160,6 +162,8 @@ jobs:
             -destination "id=${{ steps.sims.outputs.ipad }}" \
             -derivedDataPath build \
             -resultBundlePath results/ui-ipad.xcresult \
+            -test-timeouts-enabled YES \
+            -default-test-execution-time-allowance 90 \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO \
             -only-testing:MovieBenchProUITests
 
