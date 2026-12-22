@@ -88,6 +88,92 @@ struct Cue { let startMs: Int; let endMs: Int; let text: String }
 - Ind: SRT og WebVTT. Begge parses af samme parser; VTT's `WEBVTT`-header og `NOTE`-blokke springes over.
 - Ud (til TV): WebVTT genereret fra cues med forskydning pålagt.
 
+### 4b. Swift-API — den præcise samling mellem undertekster og afspiller
+
+Builder 4 ejer filerne under `MovieBenchPro/Sub/`. Builder 1 kalder dem og må ikke ændre signaturerne. Disse signaturer er faste:
+
+```swift
+public struct SubtitleCue: Equatable, Sendable {
+    public let startMs: Int
+    public let endMs: Int
+    public let text: String
+    public init(startMs: Int, endMs: Int, text: String)
+}
+
+public enum SubtitleParseError: Error, Equatable {
+    case empty          // filen var tom
+    case unreadable     // kunne ikke afkodes
+    case noCues         // ingen gyldige tekstlinjer
+}
+
+public enum SubtitleParser {
+    /// Afkoder rå bytes efter rækkefølgen i afsnit 4, og parser SRT eller VTT.
+    public static func parse(data: Data) throws -> [SubtitleCue]
+    /// Kun afkodningen, til test.
+    public static func decode(data: Data, declaredCharset: String?) -> String
+    /// Cues med forskydning pålagt, som WebVTT til TV'et.
+    public static func toWebVTT(_ cues: [SubtitleCue], shiftMs: Int) -> String
+    /// Forskydning anvendt som en ny liste. Cues der ender før 0 droppes.
+    public static func shift(_ cues: [SubtitleCue], byMs: Int) -> [SubtitleCue]
+}
+
+public struct SubtitleTimeline: Equatable {
+    public var cues: [SubtitleCue]
+    public var shiftMs: Int        // -60_000 ... 60_000
+    public var isEnabled: Bool
+    public var sizeStep: Int       // 0 ... 3
+    public init(cues: [SubtitleCue])
+    /// Den tekst der skal stå på skærmen ved tiden `ms`, eller nil.
+    public func activeText(atMs ms: Int) -> String?
+}
+```
+
+### 4c. Swift-API — den præcise samling mellem Cast og afspiller
+
+Builder 2 ejer filerne under `MovieBenchPro/Cast/`. Hele mappen er pakket i `#if canImport(GoogleCast)`, så iOS 15-udgaven kompilerer den væk. Builder 1 kalder kun det her, og alt er tilgængeligt i begge targets via en tynd, ikke-guardet bro:
+
+```swift
+public struct CastDevice: Identifiable, Equatable {
+    public let id: String
+    public let name: String
+}
+
+public enum CastState: Equatable {
+    case idle, connecting, loading, playing, paused, seeking, reconnecting, stopped
+    case error(String)   // dansk besked fra fejltabellen
+}
+
+@MainActor
+public protocol CastingControlling: AnyObject, ObservableObject {
+    var devices: [CastDevice] { get }
+    var state: CastState { get }
+    var isSubtitleActive: Bool { get }
+    /// Sand når TV'ets afspilningstid har flyttet sig mindst én gang.
+    var hasStartedOnTV: Bool { get }
+
+    func startDiscovery()
+    func stopDiscovery()
+    func connect(to device: CastDevice)
+    func load(url: URL, title: String, startMs: Int, cues: [SubtitleCue], shiftMs: Int)
+    func play()
+    func pause()
+    func seek(toMs: Int)
+    func setSubtitleEnabled(_ on: Bool)
+    func stop()
+}
+```
+
+`CastController` (den rigtige implementering) findes kun i iOS 16-target. `MovieBenchPro/Cast/CastBridge.swift` er **ikke** guardet og giver Builder 1 et stabilt navn:
+
+```swift
+enum CastAvailability {
+    static var isSupported: Bool   // false i iOS 15-udgaven
+    @MainActor static func make() -> (any CastingControlling)?
+}
+```
+
+I iOS 15-udgaven returnerer `make()` altid `nil` og `isSupported` er `false`. Brugerfladen skjuler så Cast-knappen helt — den findes ikke, den er ikke grå.
+
 ## 5. Fejlbeskeder — én tabel, begge apps
 
 | Kode | Dansk besked |
