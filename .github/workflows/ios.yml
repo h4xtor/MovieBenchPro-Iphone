@@ -81,6 +81,21 @@ jobs:
           brew install xcodegen
           xcodegen --version
 
+      # Google Cast SDK 4.8.4 (dynamic XCFramework, MinimumOSVersion 15.0)
+      # bruges af iOS 15-targetet (MovieBenchProLegacy). 4.8.4 har samme API
+      # som 4.8.6, men understøtter iOS 15 — SPM-manifestet siger forkert 16.
+      - name: Hent Google Cast SDK 4.8.4 til iOS 15-target
+        working-directory: MovieBenchPro
+        run: |
+          set -euo pipefail
+          mkdir -p Vendor/GoogleCastSDK
+          curl -fsSL -o /tmp/gc484.zip \
+            "https://dl.google.com/dl/chromecast/sdk/ios/GoogleCastSDK-ios-4.8.4_dynamic.zip"
+          unzip -q -o /tmp/gc484.zip -d /tmp/gc484
+          cp -R /tmp/gc484/GoogleCastSDK-ios-4.8.4_dynamic_xcframework/GoogleCast.xcframework \
+            Vendor/GoogleCastSDK/
+          ls -la Vendor/GoogleCastSDK/GoogleCast.xcframework
+
       - name: Generér Xcode-projekt
         working-directory: MovieBenchPro
         run: xcodegen generate
