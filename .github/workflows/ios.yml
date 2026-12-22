@@ -1,0 +1,268 @@
+name: ios
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "MovieBenchPro/**"
+      - "MovieBenchProTests/**"
+      - "MovieBenchProUITests/**"
+      - "fixtures/**"
+      - ".github/workflows/ios.yml"
+  pull_request:
+    paths:
+      - "MovieBenchPro/**"
+      - "MovieBenchProTests/**"
+      - "MovieBenchProUITests/**"
+      - "fixtures/**"
+      - ".github/workflows/ios.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  XCODEGEN_VERSION: "2.44.1"
+
+jobs:
+  # Bygger begge targets, kører unit- og UI-test på iPhone og iPad,
+  # tager skærmbilleder og pakker to IPA'er.
+  build-and-test:
+    name: Byg og test (iPhone + iPad)
+    runs-on: macos-15
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Værktøjer
+        run: |
+          xcodebuild -version
+          swift --version
+
+      - name: Installér XcodeGen
+        run: |
+          brew install xcodegen
+          xcodegen --version
+
+      - name: Generér Xcode-projekt
+        working-directory: MovieBenchPro
+        run: xcodegen generate
+
+      - name: Vælg simulatorer
+        id: sims
+        run: |
+          set -euo pipefail
+          xcrun simctl list runtimes
+          IPHONE=$(xcrun simctl list devices available -j \
+            | python3 -c "import json,sys;d=json.load(sys.stdin)['devices'];
+              c=[x['udid'] for r,v in d.items() if 'iOS' in r for x in v if x['name'].startswith('iPhone')];
+              print(c[-1] if c else '')")
+          IPAD=$(xcrun simctl list devices available -j \
+            | python3 -c "import json,sys;d=json.load(sys.stdin)['devices'];
+              c=[x['udid'] for r,v in d.items() if 'iOS' in r for x in v if x['name'].startswith('iPad')];
+              print(c[-1] if c else '')")
+          test -n "$IPHONE" || { echo "::error::Ingen iPhone-simulator"; exit 1; }
+          test -n "$IPAD"   || { echo "::error::Ingen iPad-simulator"; exit 1; }
+          echo "iphone=$IPHONE" >> "$GITHUB_OUTPUT"
+          echo "ipad=$IPAD"     >> "$GITHUB_OUTPUT"
+          echo "iPhone: $IPHONE"
+          echo "iPad:   $IPAD"
+
+      - name: Byg iOS 16-target (simulator)
+        working-directory: MovieBenchPro
+        run: |
+          set -o pipefail
+          xcodebuild \
+            -project MovieBenchPro.xcodeproj \
+            -scheme MovieBenchPro \
+            -configuration Debug \
+            -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO \
+            build
+
+      - name: Byg iOS 15-target (simulator)
+        working-directory: MovieBenchPro
+        run: |
+          set -o pipefail
+          xcodebuild \
+            -project MovieBenchPro.xcodeproj \
+            -scheme MovieBenchProLegacy \
+            -configuration Debug \
+            -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath build-legacy \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO \
+            build
+
+      - name: Unit-test på iPhone
+        working-directory: MovieBenchPro
+        run: |
+          set -o pipefail
+          xcodebuild test \
+            -project MovieBenchPro.xcodeproj \
+            -scheme MovieBenchPro \
+            -configuration Debug \
+            -destination "id=${{ steps.sims.outputs.iphone }}" \
+            -derivedDataPath build \
+            -resultBundlePath results/unit-iphone.xcresult \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO \
+            -only-testing:MovieBenchProTests
+
+      - name: UI-test på iPhone — stående og liggende
+        working-directory: MovieBenchPro
+        env:
+          SHOT_ORIENTATION: portrait
+        run: |
+          set -o pipefail
+          xcodebuild test \
+            -project MovieBenchPro.xcodeproj \
+            -scheme MovieBenchPro \
+            -configuration Debug \
+            -destination "id=${{ steps.sims.outputs.iphone }}" \
+            -derivedDataPath build \
+            -resultBundlePath results/ui-iphone-portrait.xcresult \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO \
+            -only-testing:MovieBenchProUITests
+
+      - name: UI-test på iPhone — liggende
+        working-directory: MovieBenchPro
+        env:
+          SHOT_ORIENTATION: landscape
+        run: |
+          set -o pipefail
+          xcodebuild test \
+            -project MovieBenchPro.xcodeproj \
+            -scheme MovieBenchPro \
+            -configuration Debug \
+            -destination "id=${{ steps.sims.outputs.iphone }}" \
+            -derivedDataPath build \
+            -resultBundlePath results/ui-iphone-landscape.xcresult \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO \
+            -only-testing:MovieBenchProUITests
+
+      - name: UI-test på iPad — stående og liggende
+        working-directory: MovieBenchPro
+        run: |
+          set -o pipefail
+          xcodebuild test \
+            -project MovieBenchPro.xcodeproj \
+            -scheme MovieBenchPro \
+            -configuration Debug \
+            -destination "id=${{ steps.sims.outputs.ipad }}" \
+            -derivedDataPath build \
+            -resultBundlePath results/ui-ipad.xcresult \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO \
+            -only-testing:MovieBenchProUITests
+
+      - name: Start iOS 15-target på iPad
+        working-directory: MovieBenchPro
+        run: |
+          set -euo pipefail
+          UDID="${{ steps.sims.outputs.ipad }}"
+          xcrun simctl boot "$UDID" || true
+          xcrun simctl bootstatus "$UDID" -b
+          APP=$(find build-legacy/Build/Products -name "*.app" -maxdepth 3 | head -n 1)
+          echo "legacy app: $APP"
+          xcrun simctl install "$UDID" "$APP"
+          BUNDLE=$(/usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" "$APP/Info.plist")
+          xcrun simctl launch "$UDID" "$BUNDLE"
+          sleep 5
+          mkdir -p ../artifacts/screens
+          xcrun simctl io "$UDID" screenshot ../artifacts/screens/ios15-ipad-start.png
+          # Bevis på at processen stadig kører
+          xcrun simctl spawn "$UDID" launchctl list | grep -c "$BUNDLE" || {
+            echo "::error::iOS 15-udgaven kunne ikke starte"; exit 1; }
+
+      - name: Træk skærmbilleder ud
+        if: always()
+        working-directory: MovieBenchPro
+        run: |
+          mkdir -p ../artifacts/screens ../artifacts/results
+          for f in results/*.xcresult; do
+            [ -e "$f" ] || continue
+            name=$(basename "$f" .xcresult)
+            xcrun xcresulttool export attachments \
+              --path "$f" --output-path "../artifacts/screens/$name" || \
+              echo "kunne ikke trække vedhæftninger fra $f"
+            cp -R "$f" ../artifacts/results/ || true
+          done
+          find ../artifacts -type f | head -100
+
+      - name: Byg usigneret IPA — iOS 16
+        working-directory: MovieBenchPro
+        run: |
+          set -o pipefail
+          xcodebuild \
+            -project MovieBenchPro.xcodeproj \
+            -scheme MovieBenchPro \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build-ipa \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            build
+          APP=$(find build-ipa/Build/Products/Release-iphoneos -name "*.app" -maxdepth 2 | head -n 1)
+          mkdir -p ../artifacts/ipa/Payload
+          cp -R "$APP" ../artifacts/ipa/Payload/
+          cd ../artifacts/ipa
+          zip -qry MovieBenchPro-ios16-unsigned.ipa Payload
+
+      - name: Byg usigneret IPA — iOS 15
+        working-directory: MovieBenchPro
+        run: |
+          set -o pipefail
+          xcodebuild \
+            -project MovieBenchPro.xcodeproj \
+            -scheme MovieBenchProLegacy \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build-ipa-legacy \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            build
+          APP=$(find build-ipa-legacy/Build/Products/Release-iphoneos -name "*.app" -maxdepth 2 | head -n 1)
+          mkdir -p ../artifacts/ipa15/Payload
+          cp -R "$APP" ../artifacts/ipa15/Payload/
+          cd ../artifacts/ipa15
+          zip -qry MovieBenchPro-ios15-unsigned.ipa Payload
+
+      - name: Upload skærmbilleder og testresultat
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ios-screens-and-results
+          path: artifacts/screens
+          if-no-files-found: warn
+          retention-days: 30
+
+      - name: Upload IPA'er
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ipa
+          path: |
+            artifacts/ipa/*.ipa
+            artifacts/ipa15/*.ipa
+          if-no-files-found: warn
+          retention-days: 30
+
+      - name: Upload logs ved fejl
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ios-logs
+          path: |
+            MovieBenchPro/build/**/*.log
+            MovieBenchPro/results
+          if-no-files-found: ignore
+          retention-days: 7

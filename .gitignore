@@ -1,0 +1,46 @@
+# macOS
+.DS_Store
+
+# Xcode
+build/
+DerivedData/
+*.xcuserstate
+xcuserdata/
+*.xccheckout
+*.moved-aside
+*.hmap
+*.ipa
+*.dSYM.zip
+*.dSYM
+*.xcresult
+*.xcarchive
+
+# XcodeGen output — genereres af project.yml
+*.xcodeproj/
+!MovieBenchPro/MovieBenchPro.xcodeproj/project.pbxproj
+
+# Swift Package Manager
+.swiftpm/
+Package.resolved
+
+# Node / PWA
+node_modules/
+pwa/dist/
+playwright-report/
+test-results/
+.playwright/
+
+# Test-output
+screenshots/
+artifacts/
+*.log
+
+# Hemmeligheder
+.env
+.env.*
+*.p12
+*.mobileprovision
+*.cer
+*.key
+*.pem
+secrets.json

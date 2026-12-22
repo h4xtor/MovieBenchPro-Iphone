@@ -1,0 +1,59 @@
+name: pwa
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "pwa/**"
+      - "fixtures/**"
+      - ".github/workflows/pwa.yml"
+  pull_request:
+    paths:
+      - "pwa/**"
+      - "fixtures/**"
+      - ".github/workflows/pwa.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: pwa-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  # Playwrights WebKit på Linux. Erstatter ikke en prøve i rigtig Safari.
+  test:
+    name: Playwright WebKit
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Installér afhængigheder
+        working-directory: pwa
+        run: npm ci
+
+      - name: Installér WebKit
+        working-directory: pwa
+        run: npx playwright install --with-deps webkit
+
+      - name: Kør tests
+        working-directory: pwa
+        run: npx playwright test
+
+      - name: Upload skærmbilleder og rapport
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pwa-report
+          path: |
+            pwa/playwright-report
+            pwa/test-results
+          if-no-files-found: warn
+          retention-days: 30
