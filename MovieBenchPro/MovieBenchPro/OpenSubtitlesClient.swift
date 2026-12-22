@@ -131,9 +131,14 @@ enum OpenSubtitlesClient {
     }
 
     private static func fetchSubtitleData(link: URL, apiKey: String) async throws -> Data {
+        // The download link is a temporary CDN URL. Never send the user's
+        // API key to it (it would leak if the link pointed elsewhere),
+        // and refuse non-HTTPS links outright.
+        guard link.scheme?.lowercased() == "https" else {
+            throw SubtitleSearchError.searchFailed
+        }
         var request = URLRequest(url: link)
         request.httpMethod = "GET"
-        request.setValue(apiKey, forHTTPHeaderField: "Api-Key")
         request.setValue(userAgent, forHTTPHeaderField: "User-Agent")
 
         do {
@@ -179,6 +184,36 @@ enum OpenSubtitlesClient {
         let id: Int
         let type: String?
         let attributes: Attributes
+
+        // The API returns id as a String ("12345") most of the time,
+        // occasionally as a number. Accept both.
+        init(from decoder: Decoder) throws {
+            let container = try decoder.container(keyedBy: CodingKeys.self)
+            let rawId: String?
+            if let stringId = try? container.decode(String.self, forKey: .id) {
+                rawId = stringId
+            } else if let intId = try? container.decode(Int.self, forKey: .id) {
+                rawId = String(intId)
+            } else {
+                rawId = nil
+            }
+            guard let idValue = rawId, let parsed = Int(idValue) else {
+                throw DecodingError.dataCorruptedError(
+                    forKey: .id,
+                    in: container,
+                    debugDescription: "OpenSubtitles id er hverken String eller Int"
+                )
+            }
+            self.id = parsed
+            self.type = try container.decodeIfPresent(String.self, forKey: .type)
+            self.attributes = try container.decode(Attributes.self, forKey: .attributes)
+        }
+
+        enum CodingKeys: String, CodingKey {
+            case id
+            case type
+            case attributes
+        }
 
         func toResult() -> SubtitleSearchResult {
             let file = attributes.files.first

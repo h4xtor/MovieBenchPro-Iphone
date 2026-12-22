@@ -553,6 +553,9 @@ struct SubtitleSearchView: View {
     @State private var isDownloading = false
     @State private var message: String?
     @State private var didSearch = false
+    // Separate from the player's loadSession: searches invalidate only
+    // earlier searches, never pending AVPlayer/seek callbacks.
+    @State private var subtitleSearchSession: UInt64 = 0
 
     init(controller: PlayerController, initialQuery: String) {
         self.controller = controller
@@ -641,7 +644,7 @@ struct SubtitleSearchView: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Luk") {
-                        controller.invalidatePendingWork()
+                        subtitleSearchSession &+= 1
                         dismiss()
                     }
                     .foregroundColor(AppColors.text)
@@ -689,26 +692,26 @@ struct SubtitleSearchView: View {
             return
         }
 
-        controller.invalidatePendingWork()
-        let mine = controller.loadSession
+        subtitleSearchSession &+= 1
+        let mine = subtitleSearchSession
         isSearching = true
         message = nil
 
         Task { @MainActor in
             do {
                 let found = try await OpenSubtitlesClient.searchDanishSubtitles(query: trimmed)
-                guard mine == controller.loadSession else { return }
+                guard mine == subtitleSearchSession else { return }
                 results = found
                 isSearching = false
                 didSearch = true
             } catch let error as OpenSubtitlesClient.SubtitleSearchError {
-                guard mine == controller.loadSession else { return }
+                guard mine == subtitleSearchSession else { return }
                 isSearching = false
                 didSearch = true
                 results = []
                 message = error.message
             } catch {
-                guard mine == controller.loadSession else { return }
+                guard mine == subtitleSearchSession else { return }
                 isSearching = false
                 didSearch = true
                 results = []
@@ -721,12 +724,13 @@ struct SubtitleSearchView: View {
         guard !isDownloading else { return }
         isDownloading = true
         message = nil
-        let mine = controller.loadSession
+        subtitleSearchSession &+= 1
+        let mine = subtitleSearchSession
 
         Task { @MainActor in
             do {
                 let cues = try await OpenSubtitlesClient.downloadAndParse(result: result)
-                guard mine == controller.loadSession else { return }
+                guard mine == subtitleSearchSession else { return }
                 if cues.isEmpty {
                     message = AppPlaybackError.subtitleEmpty.message
                     isDownloading = false
@@ -739,11 +743,11 @@ struct SubtitleSearchView: View {
                 isDownloading = false
                 dismiss()
             } catch let error as OpenSubtitlesClient.SubtitleSearchError {
-                guard mine == controller.loadSession else { return }
+                guard mine == subtitleSearchSession else { return }
                 isDownloading = false
                 message = error.message
             } catch {
-                guard mine == controller.loadSession else { return }
+                guard mine == subtitleSearchSession else { return }
                 isDownloading = false
                 message = AppPlaybackError.subtitleSearchFailed.message
             }
