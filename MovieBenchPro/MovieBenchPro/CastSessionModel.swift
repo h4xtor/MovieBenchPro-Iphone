@@ -66,6 +66,27 @@ final class CastSessionModel: ObservableObject {
         refresh()
     }
 
+    // Loads a remote stream URL directly on the TV (HLS/DASH with the
+    // right Content-Type), bypassing the local file server. CastController
+    // exposes this outside the CastingControlling protocol; in targets
+    // without the Google Cast module (iOS 15 legacy) this is a no-op and
+    // the caller must not show a Cast button at all.
+    func loadStream(url: URL, title: String, startMs: Int, cues: [SubtitleCue], shiftMs: Int, contentTypeOverride: String? = nil) {
+        #if canImport(GoogleCast)
+        if let castController = controller as? CastController {
+            castController.loadStream(
+                url: url,
+                title: title,
+                startMs: startMs,
+                cues: cues,
+                shiftMs: shiftMs,
+                contentTypeOverride: contentTypeOverride
+            )
+        }
+        #endif
+        refresh()
+    }
+
     func play() {
         controller.play()
         refresh()
