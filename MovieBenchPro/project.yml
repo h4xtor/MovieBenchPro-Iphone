@@ -1,0 +1,88 @@
+name: MovieBenchPro
+options:
+  bundleIdPrefix: dk.h4xtor
+  createIntermediateGroups: true
+
+packages:
+  GoogleCast:
+    url: https://github.com/googlecast/google-cast-ios-sdk
+    from: 4.8.6
+
+targets:
+  MovieBenchPro:
+    type: application
+    platform: iOS
+    deploymentTarget: "16.0"
+    sources: [MovieBenchPro]
+    dependencies:
+      - package: GoogleCast
+        product: GoogleCastDynamic
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: dk.h4xtor.moviebenchpro
+        INFOPLIST_FILE: MovieBenchPro/Info.plist
+        TARGETED_DEVICE_FAMILY: "1,2"
+        SWIFT_VERSION: "5.9"
+
+  MovieBenchProLegacy:
+    type: application
+    platform: iOS
+    deploymentTarget: "15.0"
+    sources: [MovieBenchPro]
+    # No GoogleCast dependency here: the Cast library requires iOS 16.
+    # All code in MovieBenchPro/Cast/ is wrapped in #if canImport(GoogleCast),
+    # so it compiles away in this target.
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: dk.h4xtor.moviebenchpro.legacy
+        INFOPLIST_FILE: MovieBenchPro/Info.plist
+        TARGETED_DEVICE_FAMILY: "1,2"
+        SWIFT_VERSION: "5.9"
+
+  MovieBenchProTests:
+    type: bundle.unit-test
+    platform: iOS
+    deploymentTarget: "16.0"
+    sources: [../MovieBenchProTests]
+    dependencies:
+      - target: MovieBenchPro
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: dk.h4xtor.moviebenchpro.tests
+        TEST_HOST: "$(BUILT_PRODUCTS_DIR)/MovieBenchPro.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/MovieBenchPro"
+        BUNDLE_LOADER: "$(TEST_HOST)"
+        GENERATE_INFOPLIST_FILE: "YES"
+        SWIFT_VERSION: "5.9"
+
+  MovieBenchProUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    deploymentTarget: "16.0"
+    sources: [../MovieBenchProUITests]
+    dependencies:
+      - target: MovieBenchPro
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: dk.h4xtor.moviebenchpro.uitests
+        GENERATE_INFOPLIST_FILE: "YES"
+        SWIFT_VERSION: "5.9"
+
+schemes:
+  MovieBenchPro:
+    build:
+      targets:
+        MovieBenchPro: all
+        MovieBenchProTests: [test]
+        MovieBenchProUITests: [test]
+    test:
+      targets:
+        - MovieBenchProTests
+        - MovieBenchProUITests
+    run:
+      config: Debug
+  MovieBenchProLegacy:
+    build:
+      targets:
+        MovieBenchProLegacy: all
+    run:
+      config: Debug
