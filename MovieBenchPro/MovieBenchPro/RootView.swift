@@ -119,7 +119,7 @@ struct RootView: View {
                 entryID: entry.id,
                 url: url,
                 title: entry.title,
-                startMs: entry.lastPositionMs,
+                startMs: entry.positionMs,
                 subtitleShiftMs: entry.subtitleShiftMs,
                 subtitleURL: subtitleURL
             )
