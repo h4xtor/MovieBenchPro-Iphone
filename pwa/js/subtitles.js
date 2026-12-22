@@ -144,6 +144,21 @@ function parseTiming(line) {
   return { startMs: start, endMs: end };
 }
 
+function stripFormattingTags(text) {
+  return text
+    .replace(/\{\\[^}]*\}/g, '')
+    .replace(/<\/?(?:i|b|u|s|em|strong|font|c|v|lang|ruby|rt)\b[^>]*>/gi, '')
+    .replace(/<(?:\d{1,2}:)?\d{2}:\d{2}[.,]\d{1,3}>/g, '')
+    .replace(/<[^>]*>/g, '')
+    .replace(/[ \t]+\n/g, '\n')
+    .replace(/\n[ \t]+/g, '\n')
+    .trim();
+}
+
+function isVttDirective(line, name) {
+  return line === name || line.startsWith(`${name} `) || line.startsWith(`${name}\t`);
+}
+
 /** Parse SRT or WebVTT text into cues with millisecond times. */
 export function parse(text) {
   const normalized = String(text)
@@ -153,15 +168,25 @@ export function parse(text) {
   const cues = [];
 
   for (const block of blocks) {
-    const lines = block.split('\n').map((line) => line.trim());
+    const lines = block
+      .split('\n')
+      .map((line) => line.trim())
+      .filter((line, index, arr) => index > 0 || line.length > 0 || arr.length === 1);
+    while (lines.length > 0 && lines[0].length === 0) lines.shift();
     if (lines.length === 0) continue;
-    if (/^WEBVTT\b/i.test(lines[0]) || /^NOTE\b/i.test(lines[0])) continue;
+    if (
+      /^WEBVTT(?:$|[ \t])/i.test(lines[0]) ||
+      isVttDirective(lines[0], 'NOTE') ||
+      isVttDirective(lines[0], 'STYLE')
+    ) {
+      continue;
+    }
 
     const timingIndex = lines.findIndex((line) => line.includes('-->'));
     if (timingIndex < 0) continue;
     const timing = parseTiming(lines[timingIndex]);
     if (!timing) continue;
-    const cueText = lines.slice(timingIndex + 1).join('\n').trim();
+    const cueText = stripFormattingTags(lines.slice(timingIndex + 1).join('\n'));
     if (!cueText) continue;
     cues.push({ startMs: timing.startMs, endMs: timing.endMs, text: cueText });
   }

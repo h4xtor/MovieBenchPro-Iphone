@@ -3,6 +3,7 @@
 const DB_NAME = 'moviebenchpro';
 const DB_VERSION = 1;
 const STORES = ['history', 'favorites', 'resume', 'settings'];
+const MAX_HISTORY = 100;
 
 let dbPromise = null;
 const memory = { history: new Map(), favorites: new Map(), resume: new Map(), settings: new Map() };
@@ -81,9 +82,28 @@ export async function upsertHistory(entry) {
   await run('history', 'readwrite', (store, inMemory) => {
     if (inMemory) {
       store.set(record.id, record);
+      if (store.size > MAX_HISTORY) {
+        const oldest = [...store.values()]
+          .sort((a, b) => a.lastPlayed - b.lastPlayed)
+          .slice(0, store.size - MAX_HISTORY);
+        for (const item of oldest) store.delete(item.id);
+      }
       return record;
     }
     return store.put(record);
+  });
+  const all = await run('history', 'readonly', (store, inMemory) =>
+    inMemory ? [...store.values()] : store.getAll()
+  );
+  if (!Array.isArray(all) || all.length <= MAX_HISTORY) return;
+  const stale = all
+    .sort((a, b) => a.lastPlayed - b.lastPlayed)
+    .slice(0, all.length - MAX_HISTORY);
+  await run('history', 'readwrite', (store) => {
+    for (const item of stale) {
+      store.delete(item.id);
+    }
+    return stale.length;
   });
 }
 

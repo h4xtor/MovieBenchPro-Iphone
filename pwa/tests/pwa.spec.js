@@ -204,6 +204,129 @@ test('ugyldig kilde giver dansk fejlbesked', async ({ page }) => {
   await expect(page.getByTestId('spiller.status')).toHaveText('Fejl');
 });
 
+test('tom og ugyldig undertekstfil giver tydelig dansk fejlbesked', async ({ page }) => {
+  await openPlayerWithClip(page);
+
+  await page.locator('#tekst-fil').setInputFiles(fixtureFile('tekst-tom.srt'));
+  await expect(page.getByTestId('tekst.besked')).toContainText(
+    /Der var ingen tekstlinjer i filen|Tekstfilen kunne ikke læses/
+  );
+  await expect(page.getByTestId('spiller.tekst')).toHaveText('');
+
+  await page.locator('#tekst-fil').setInputFiles(fixtureFile('tekst-affald.srt'));
+  await expect(page.getByTestId('tekst.besked')).toContainText(
+    /Der var ingen tekstlinjer i filen|Tekstfilen kunne ikke læses/
+  );
+  await expect(page.getByTestId('spiller.tekst')).toHaveText('');
+});
+
+test('subtitles.js håndterer NOTEBOOK, STYLE, CRLF og fjerner tags', async ({ page }) => {
+  await page.goto('/pwa/');
+  const result = await page.evaluate(async () => {
+    const mod = await import('./js/subtitles.js');
+    const vtt = [
+      'WEBVTT',
+      '',
+      'STYLE',
+      '::cue { color: yellow; }',
+      '',
+      'NOTE denne blok skal springes over',
+      '00:00:00.000 --> 00:00:01.000',
+      'Skal ikke vises',
+      '',
+      'NOTEBOOK',
+      '00:00:01.000 --> 00:00:02.000',
+      '{\\an8}<i>Hej</i> <b>med</b> <u>dig</u> <font color="#fff">dansk</font>',
+      '',
+      '   ',
+      '',
+      'NOTE\tkommentar med tab',
+      '00:00:02.000 --> 00:00:03.000',
+      'Heller ikke denne',
+      '',
+    ].join('\r\n');
+    return mod.parse(vtt);
+  });
+
+  expect(result).toHaveLength(1);
+  expect(result[0].startMs).toBe(1000);
+  expect(result[0].endMs).toBe(2000);
+  expect(result[0].text).toBe('Hej med dig dansk');
+});
+
+test('favorit og genoptagelsesposition overlever page.reload()', async ({ page }) => {
+  await openPlayerWithClip(page);
+
+  await page.getByTestId('spiller.favorit').click();
+  await expect(page.getByTestId('spiller.favorit')).toHaveText('★');
+
+  await seekTo(page, 4000);
+  await expect.poll(() => page.evaluate(() => new Promise((resolve) => {
+    const req = indexedDB.open('moviebenchpro', 1);
+    req.onsuccess = () => {
+      const tx = req.result.transaction('resume', 'readonly');
+      const getAll = tx.objectStore('resume').getAll();
+      getAll.onsuccess = () => resolve(getAll.result?.[0]?.positionMs ?? 0);
+      getAll.onerror = () => resolve(0);
+    };
+    req.onerror = () => resolve(0);
+  })), { timeout: 10000 }).toBeGreaterThanOrEqual(3500);
+
+  await page.reload();
+  await expect(page.getByTestId('bibliotek.favoritter')).toContainText('ur.mp4');
+  await expect(page.getByTestId('bibliotek.historik')).toContainText('ur.mp4');
+
+  const resumeAfterReload = await page.evaluate(() => new Promise((resolve) => {
+    const req = indexedDB.open('moviebenchpro', 1);
+    req.onsuccess = () => {
+      const tx = req.result.transaction('resume', 'readonly');
+      const getAll = tx.objectStore('resume').getAll();
+      getAll.onsuccess = () => resolve(getAll.result?.[0]?.positionMs ?? 0);
+      getAll.onerror = () => resolve(0);
+    };
+    req.onerror = () => resolve(0);
+  }));
+  expect(resumeAfterReload).toBeGreaterThanOrEqual(3500);
+
+  await page.getByTestId('bibliotek.favoritter').getByTestId('bibliotek.film').first().click();
+  await expect(page.getByTestId('skaerm.spiller')).toBeVisible();
+  await expect(page.getByTestId('spiller.favorit')).toHaveText('★');
+  await page.waitForFunction(() => document.getElementById('video').readyState >= 1, null, { timeout: 15000 });
+  const resumeAfterOpen = await page.evaluate(() => new Promise((resolve) => {
+    const req = indexedDB.open('moviebenchpro', 1);
+    req.onsuccess = () => {
+      const tx = req.result.transaction('resume', 'readonly');
+      const getAll = tx.objectStore('resume').getAll();
+      getAll.onsuccess = () => resolve(getAll.result?.[0]?.positionMs ?? 0);
+      getAll.onerror = () => resolve(0);
+    };
+    req.onerror = () => resolve(0);
+  }));
+  expect(resumeAfterOpen).toBeGreaterThanOrEqual(3500);
+});
+
+test('to hurtige openLink-kald krydser ikke hinanden (uiLoadId)', async ({ page }) => {
+  await page.goto('/pwa/');
+  const firstUrl = fixtureUrl('fil-1.mp4');
+  const secondUrl = fixtureUrl('ur.mp4');
+
+  await page.evaluate(({ urlA, urlB }) => {
+    const input = document.getElementById('link-input');
+    const form = document.getElementById('link-form');
+    input.value = urlA;
+    form.dispatchEvent(new Event('submit', { cancelable: true }));
+    input.value = urlB;
+    form.dispatchEvent(new Event('submit', { cancelable: true }));
+  }, { urlA: firstUrl, urlB: secondUrl });
+
+  await expect(page.getByTestId('skaerm.spiller')).toBeVisible();
+  await expect(page.getByTestId('film-navn')).toHaveText('ur.mp4');
+  await page.waitForFunction(() => document.getElementById('video').src.endsWith('/fixtures/ur.mp4'), null, {
+    timeout: 15000,
+  });
+  await expect(page.getByTestId('spiller.fejl')).toBeHidden();
+});
+
 test('skærmbilleder af alle skærme i stående og liggende', async ({ page }) => {
   const sizes = [
     { name: 'portraet', width: 390, height: 844 },
