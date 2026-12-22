@@ -48,13 +48,16 @@ public enum SubtitleParser {
 
     /// The shift as a new list. A cue that would end at or before zero after
     /// the shift is dropped; one that straddles zero is clipped to the start.
+    /// Arithmetic is overflow-safe: a shift that would push a cue past Int
+    /// bounds simply drops it.
     public static func shift(_ cues: [SubtitleCue], byMs: Int) -> [SubtitleCue] {
         guard byMs != 0 else { return cues }
         var shifted: [SubtitleCue] = []
         shifted.reserveCapacity(cues.count)
         for cue in cues {
-            let start = cue.startMs + byMs
-            let end = cue.endMs + byMs
+            let (start, startOverflow) = cue.startMs.addingReportingOverflow(byMs)
+            let (end, endOverflow) = cue.endMs.addingReportingOverflow(byMs)
+            guard !startOverflow, !endOverflow else { continue }
             guard end > 0 else { continue }
             shifted.append(
                 SubtitleCue(startMs: max(0, start), endMs: end, text: cue.text)
@@ -93,19 +96,26 @@ public enum SubtitleParser {
         return blocks
     }
 
+    /// True for `KEYWORD`, `KEYWORD …` and `KEYWORD\t…` (the block form),
+    /// false for anything glued on like `NOTEBOOK`.
+    private static func isStructuralLine(_ upper: String, _ keyword: String) -> Bool {
+        if upper == keyword { return true }
+        guard upper.hasPrefix(keyword) else { return false }
+        let next = upper[upper.index(upper.startIndex, offsetBy: keyword.count)]
+        return next == " " || next == "\t"
+    }
+
     private static func parseBlock(_ lines: [String]) -> SubtitleCue? {
         guard let first = lines.first else { return nil }
         let upper = first.uppercased()
 
-        // WebVTT structural blocks carry no cue text.
-        if upper.hasPrefix("WEBVTT") { return nil }
-        // NOTE alone or followed by a space/tab is a comment block; an
-        // identifier like NOTEBOOK is a cue id and must fall through.
-        if upper == "NOTE" || upper.hasPrefix("NOTE ") || upper.hasPrefix("NOTE\t") {
-            return nil
-        }
-        if upper.hasPrefix("STYLE") { return nil }
-        if upper.hasPrefix("REGION") { return nil }
+        // WebVTT structural blocks carry no cue text. The keyword only counts
+        // when it stands alone or is followed by whitespace, so a cue id like
+        // NOTEBOOK, STYLEGUIDE or REGIONS falls through and is parsed.
+        if isStructuralLine(upper, "WEBVTT") { return nil }
+        if isStructuralLine(upper, "NOTE") { return nil }
+        if isStructuralLine(upper, "STYLE") { return nil }
+        if isStructuralLine(upper, "REGION") { return nil }
 
         guard let timingIndex = lines.firstIndex(where: { $0.contains("-->") }) else {
             return nil // an SRT sequence number alone, or plain junk
@@ -131,8 +141,10 @@ public enum SubtitleParser {
         let halves = line.components(separatedBy: "-->")
         guard halves.count == 2 else { return nil }
 
-        guard let leftToken = halves[0].split(separator: " ").first,
-              let rightToken = halves[1].split(separator: " ").first,
+        // Any whitespace (space or tab) separates the timestamps from each
+        // other and from VTT cue settings; leading/trailing spaces are fine.
+        guard let leftToken = halves[0].split(whereSeparator: { $0.isWhitespace }).first,
+              let rightToken = halves[1].split(whereSeparator: { $0.isWhitespace }).first,
               let start = parseTimestamp(String(leftToken)),
               let end = parseTimestamp(String(rightToken))
         else { return nil }

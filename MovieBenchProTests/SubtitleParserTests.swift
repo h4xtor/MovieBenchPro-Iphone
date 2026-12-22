@@ -374,4 +374,225 @@ final class SubtitleParserTests: XCTestCase {
         let reparsed = try SubtitleParser.parse(data: Data(vtt.utf8))
         XCTAssertEqual(reparsed, cues)
     }
+
+    // MARK: - WebVTT-blokke og cue-indstillinger
+
+    func test_style_blok_mellem_cues_droppes_og_naboen_bevares() throws {
+        let source = """
+        WEBVTT
+
+        00:00:01.000 --> 00:00:02.000
+        Før style
+
+        STYLE
+        ::cue {
+          color: yellow;
+          background-color: black;
+        }
+
+        00:00:03.000 --> 00:00:04.000
+        Efter style
+
+        STYLE
+        ::cue(b) { font-weight: bold; }
+
+        00:00:05.000 --> 00:00:06.000
+        Efter anden style
+        """
+        let cues = try parse(source)
+        XCTAssertEqual(cues, [
+            SubtitleCue(startMs: 1_000, endMs: 2_000, text: "Før style"),
+            SubtitleCue(startMs: 3_000, endMs: 4_000, text: "Efter style"),
+            SubtitleCue(startMs: 5_000, endMs: 6_000, text: "Efter anden style")
+        ])
+    }
+
+    func test_style_uden_mellemrum_efter_ordet_er_ikke_en_style_blok() throws {
+        // "STYLEGUIDE" er et cue-id, ikke en STYLE-blok.
+        let source = """
+        WEBVTT
+
+        STYLEGUIDE
+        00:00:02.000 --> 00:00:03.000
+        Cue med id STYLEGUIDE
+        """
+        let cues = try parse(source)
+        XCTAssertEqual(cues, [SubtitleCue(startMs: 2_000, endMs: 3_000, text: "Cue med id STYLEGUIDE")])
+    }
+
+    func test_region_blok_droppes() throws {
+        let source = """
+        WEBVTT
+
+        REGION
+        id:top
+        width:40%
+        lines:3
+
+        00:00:01.000 --> 00:00:02.000
+        Efter region
+        """
+        let cues = try parse(source)
+        XCTAssertEqual(cues, [SubtitleCue(startMs: 1_000, endMs: 2_000, text: "Efter region")])
+    }
+
+    func test_flere_cue_indstillinger_efter_tidsstemplet() throws {
+        let source = """
+        WEBVTT
+
+        00:00:01.000 --> 00:00:02.000 align:start line:90% position:10% size:80%
+        Øverst til venstre
+
+        00:00:03.000 --> 00:00:04.000 region:top vertical:rl
+        Lodret tekst
+
+        00:00:05.000 --> 00:00:06.000
+        Uden indstillinger
+        """
+        let cues = try parse(source)
+        XCTAssertEqual(cues, [
+            SubtitleCue(startMs: 1_000, endMs: 2_000, text: "Øverst til venstre"),
+            SubtitleCue(startMs: 3_000, endMs: 4_000, text: "Lodret tekst"),
+            SubtitleCue(startMs: 5_000, endMs: 6_000, text: "Uden indstillinger")
+        ])
+    }
+
+    func test_tabulator_som_skilletegn_i_tidslinjen() throws {
+        let source = "WEBVTT\n\n00:00:01.000\t-->\t00:00:02.000\talign:start\nTabt tekst\n"
+        let cues = try parse(source)
+        XCTAssertEqual(cues, [SubtitleCue(startMs: 1_000, endMs: 2_000, text: "Tabt tekst")])
+    }
+
+    func test_tab_og_linjeskift_omkring_pilen_gives_ikke_ur() throws {
+        let source = "1\n00:00:01,000   -->   00:00:02,000\nTekst\n"
+        let cues = try parse(source)
+        XCTAssertEqual(cues.first?.startMs, 1_000)
+        XCTAssertEqual(cues.first?.endMs, 2_000)
+    }
+
+    // MARK: - Linjeskift i alle varianter
+
+    func test_kun_crlf_linjeskift_i_vtt() throws {
+        let source = "WEBVTT\r\n\r\nNOTE kommentar\r\n\r\n00:00:01.000 --> 00:00:02.000\r\nLinje et\r\nlinje to\r\n"
+        let cues = try parse(source)
+        XCTAssertEqual(cues, [SubtitleCue(startMs: 1_000, endMs: 2_000, text: "Linje et\nlinje to")])
+    }
+
+    func test_kun_cr_linjeskift_i_srt() throws {
+        let source = "1\r00:00:01,000 --> 00:00:02,000\rLinje et\rlinje to\r\r2\r00:00:03,000 --> 00:00:04,000\rNæste\r"
+        let cues = try parse(source)
+        XCTAssertEqual(cues, [
+            SubtitleCue(startMs: 1_000, endMs: 2_000, text: "Linje et\nlinje to"),
+            SubtitleCue(startMs: 3_000, endMs: 4_000, text: "Næste")
+        ])
+    }
+
+    func test_blandede_linjeskift_i_samme_fil() throws {
+        let source = "1\r\n00:00:01,000 --> 00:00:02,000\nBlandet\r\nrækkefølge\r\r"
+        let cues = try parse(source)
+        XCTAssertEqual(cues, [SubtitleCue(startMs: 1_000, endMs: 2_000, text: "Blandet\nrækkefølge")])
+    }
+
+    // MARK: - Usorterede og overlappende blokke
+
+    func test_parseren_bevarer_filens_rækkefølge_også_når_tiderne_ikke_er_sorteret() throws {
+        let source = """
+        1
+        00:00:05,000 --> 00:00:06,000
+        Sen
+
+        2
+        00:00:01,000 --> 00:00:02,000
+        Tidlig
+
+        3
+        00:00:03,000 --> 00:00:04,000
+        Midt
+        """
+        let cues = try parse(source)
+        XCTAssertEqual(cues.map(\.text), ["Sen", "Tidlig", "Midt"])
+        XCTAssertEqual(cues.map(\.startMs), [5_000, 1_000, 3_000])
+    }
+
+    func test_overlappende_cues_i_srt_parses_begge() throws {
+        let source = """
+        1
+        00:00:01,000 --> 00:00:04,000
+        Længst
+
+        2
+        00:00:02,000 --> 00:00:02,500
+        Indeni
+        """
+        let cues = try parse(source)
+        XCTAssertEqual(cues.count, 2)
+        let timeline = SubtitleTimeline(cues: cues)
+        XCTAssertEqual(timeline.activeText(atMs: 2_200), "Længst")
+        XCTAssertEqual(timeline.activeText(atMs: 1_500), "Længst")
+    }
+
+    func test_overlappende_cues_i_vtt_parses_begge() throws {
+        let source = """
+        WEBVTT
+
+        00:00:02.000 --> 00:00:02.500
+        Kort
+
+        00:00:01.000 --> 00:00:04.000
+        Lang
+        """
+        let cues = try parse(source)
+        XCTAssertEqual(cues.map(\.text), ["Kort", "Lang"])
+        let timeline = SubtitleTimeline(cues: cues)
+        XCTAssertEqual(timeline.activeText(atMs: 2_200), "Lang")
+        XCTAssertEqual(timeline.activeText(atMs: 2_000), "Lang")
+    }
+
+    // MARK: - Forskydning ved ekstreme værdier
+
+    func test_shift_plus_60_sekunder_flytter_sen_cue() {
+        let cues = [SubtitleCue(startMs: 1_000, endMs: 2_000, text: "A")]
+        XCTAssertEqual(SubtitleParser.shift(cues, byMs: 60_000),
+                       [SubtitleCue(startMs: 61_000, endMs: 62_000, text: "A")])
+    }
+
+    func test_shift_minus_60_sekunder_dropper_korte_cues() {
+        let cues = [
+            SubtitleCue(startMs: 1_000, endMs: 2_000, text: "Kort"),
+            SubtitleCue(startMs: 30_000, endMs: 61_000, text: "Klippes"),
+            SubtitleCue(startMs: 61_000, endMs: 70_000, text: "Overlever")
+        ]
+        XCTAssertEqual(SubtitleParser.shift(cues, byMs: -60_000), [
+            SubtitleCue(startMs: 0, endMs: 1_000, text: "Klippes"),
+            SubtitleCue(startMs: 1_000, endMs: 10_000, text: "Overlever")
+        ])
+    }
+
+    func test_shift_med_overflow_dropper_cuen_uden_at_trappe() {
+        let cues = [SubtitleCue(startMs: 1_000, endMs: 2_000, text: "A")]
+        XCTAssertEqual(SubtitleParser.shift(cues, byMs: Int.max), [])
+        XCTAssertEqual(SubtitleParser.shift(cues, byMs: Int.min), [])
+    }
+
+    func test_toWebVTT_ved_minus_60_sekunder_dropper_alt_under_minuttet() {
+        let cues = [
+            SubtitleCue(startMs: 1_000, endMs: 2_000, text: "Væk"),
+            SubtitleCue(startMs: 60_000, endMs: 61_000, text: "Bliver")
+        ]
+        let vtt = SubtitleParser.toWebVTT(cues, shiftMs: -60_000)
+        XCTAssertFalse(vtt.contains("Væk"))
+        XCTAssertTrue(vtt.contains("00:00:00.000 --> 00:00:01.000\nBliver\n"))
+    }
+
+    func test_ur_med_mange_timer_i_toWebVTT() {
+        let cues = [SubtitleCue(startMs: 36_000_000, endMs: 36_001_000, text: "Ti timer")]
+        let vtt = SubtitleParser.toWebVTT(cues, shiftMs: 0)
+        XCTAssertTrue(vtt.contains("10:00:00.000 --> 10:00:01.000\nTi timer\n"))
+    }
+
+    func test_parser_kan_laese_ti_timer() throws {
+        let source = "1\n10:00:00,000 --> 10:00:01,000\nTi timer\n"
+        let cues = try parse(source)
+        XCTAssertEqual(cues, [SubtitleCue(startMs: 36_000_000, endMs: 36_001_000, text: "Ti timer")])
+    }
 }
