@@ -1,0 +1,692 @@
+#if canImport(GoogleCast)
+// CastController.swift
+// Real Chromecast implementation of CastingControlling, using Google's
+// Default Media Receiver (CC1AD845) - no custom receiver registration.
+// Hard rules implemented here (ARKITEKTUR afsnit 2, 4c, 5 and 9):
+//  - hasStartedOnTV only turns true after the TV stream position has moved
+//    forward at least twice; never on session connect or media load.
+//  - isSubtitleActive only turns true when the TV reports our text track ID
+//    in GCKMediaStatus.activeTrackIDs; never when we merely request it.
+//  - At most three reconnection attempts, counted in .reconnecting; the
+//    third failure ends in .error with the shared Danish castFailed text.
+//  - No auto-restart: after a reconnect the media reloads with autoplay
+//    only when playback was running when the connection dropped.
+//  - Seeks show the requested position immediately (.seeking + pendingSeek
+//    with a 5 s expiry) and fall back to the TV's actual time on timeout.
+//  - Every load gets a new generation ID; statuses belonging to an older
+//    load/session are dropped and never touch the UI state.
+
+import Foundation
+import Combine
+import GoogleCast
+
+@MainActor
+public final class CastController: NSObject, CastingControlling {
+
+    // MARK: - Published state (CastingControlling)
+
+    @Published public private(set) var devices: [CastDevice] = []
+    @Published public private(set) var state: CastState = .idle
+    @Published public private(set) var isSubtitleActive: Bool = false
+    @Published public private(set) var hasStartedOnTV: Bool = false
+
+    /// Extra readouts for the player UI (not part of the bridge protocol):
+    /// the best known TV position in milliseconds. Optimistic while a seek
+    /// is pending, corrected to the TV's actual time on confirm/timeout.
+    @Published public private(set) var currentPositionMs: Int = 0
+    @Published public private(set) var durationMs: Int = 0
+
+    // MARK: - Constants
+
+    private static let textTrackID: UInt = 1
+    private static let maxReconnectAttempts = 3
+    private static let reconnectDelaySeconds: UInt64 = 1_500_000_000 // 1.5 s between attempts
+    private static let seekConfirmToleranceMs = 3_000
+    private static let seekExpirySeconds: UInt64 = 5_000_000_000 // 5 s pending-seek expiry
+
+    // MARK: - Private bookkeeping
+
+    private struct PendingLoad {
+        let url: URL
+        let title: String
+        let startMs: Int
+        let cues: [SubtitleCue]
+        let shiftMs: Int
+    }
+
+    private struct CurrentMedia {
+        let contentID: String
+        let contentType: String
+        let title: String
+        let subtitleURL: URL?
+    }
+
+    private struct PendingSeek {
+        let targetMs: Int
+        let generation: UInt64
+        let showsSeeking: Bool
+        let expiresAt: Date
+    }
+
+    private var gckDevices: [GCKDevice] = []
+    private var targetDevice: GCKDevice?
+    private var activeMediaClient: GCKRemoteMediaClient?
+    private var server: LocalMediaServer?
+
+    private var loadGeneration: UInt64 = 0
+    private var seekGeneration: UInt64 = 0
+    private var pendingLoad: PendingLoad?
+    private var currentMedia: CurrentMedia?
+    private var activeContentID: String?
+    private var activeMediaSessionID: UInt?
+
+    private var lastStreamPositionSeconds: Double?
+    private var positivePositionMoves = 0
+    private var lastConfirmedPositionMs: Int = 0
+    private var lastPlayerState: GCKMediaPlayerState = .unknown
+
+    private var subtitleRequested = false
+    private var didRequestInitialSubtitleTracks = false
+    private var pendingInitialSeekMs: Int?
+
+    private var pendingSeek: PendingSeek?
+    private var seekTimeoutTask: Task<Void, Never>?
+    private var reconnectTask: Task<Void, Never>?
+    private var reconnectAttempts = 0
+    private var wasPlayingBeforeDisconnect = false
+    private var didCaptureWasPlaying = false
+    private var isRestoringAfterReconnect = false
+    private var isStopping = false
+
+    private var isSessionListenerRegistered = false
+    private var isDiscoveryListenerRegistered = false
+
+    private static var didConfigureCastContext = false
+
+    // MARK: - Lifecycle
+
+    public override init() {
+        super.init()
+        Self.configureCastContextIfNeeded()
+        registerSessionListener()
+    }
+
+    /// Configures the shared cast context with the Default Media Receiver
+    /// application ID (CC1AD845). Must happen before the first access to
+    /// GCKCastContext.sharedInstance(); guarded so double setup is harmless.
+    private static func configureCastContextIfNeeded() {
+        guard !didConfigureCastContext else { return }
+        let options = GCKCastOptions(applicationID: kGCKMediaDefaultReceiverApplicationID)
+        GCKCastContext.setSharedInstanceWithOptions(options)
+        didConfigureCastContext = true
+    }
+
+    private var castContext: GCKCastContext { GCKCastContext.sharedInstance() }
+    private var discoveryManager: GCKDiscoveryManager { castContext.discoveryManager }
+    private var sessionManager: GCKSessionManager { castContext.sessionManager }
+
+    private func registerSessionListener() {
+        guard !isSessionListenerRegistered else { return }
+        sessionManager.add(self)
+        isSessionListenerRegistered = true
+    }
+
+    private func unregisterSessionListener() {
+        guard isSessionListenerRegistered else { return }
+        sessionManager.remove(self)
+        isSessionListenerRegistered = false
+    }
+
+    // MARK: - Discovery
+
+    public func startDiscovery() {
+        Self.configureCastContextIfNeeded()
+        isStopping = false
+        let manager = discoveryManager
+        if !isDiscoveryListenerRegistered {
+            manager.listener = self
+            isDiscoveryListenerRegistered = true
+        }
+        // Seed from devices the SDK already knows about.
+        gckDevices = manager.devices
+        rebuildDeviceList()
+        // SDK 4.5+ turned automatic scanning off; discovery must be started
+        // explicitly, scoped to receivers for the Default Media Receiver app.
+        let criteria = GCKDiscoveryCriteria(applicationID: kGCKMediaDefaultReceiverApplicationID)
+        manager.startDiscovery(withCriteria: criteria)
+    }
+
+    public func stopDiscovery() {
+        discoveryManager.stopDiscovery()
+    }
+
+    private func rebuildDeviceList() {
+        devices = gckDevices.map {
+            CastDevice(id: $0.deviceID, name: $0.friendlyName ?? $0.deviceID)
+        }
+    }
+
+    // MARK: - Connect
+
+    public func connect(to device: CastDevice) {
+        guard let gckDevice = gckDevices.first(where: { $0.deviceID == device.id }) else {
+            state = .error("Der blev ikke fundet nogen TV på netværket.")
+            return
+        }
+        isStopping = false
+        reconnectAttempts = 0
+        cancelReconnect()
+        targetDevice = gckDevice
+        registerSessionListener()
+        state = .connecting
+        sessionManager.startSession(with: gckDevice)
+    }
+
+    // MARK: - Load
+
+    public func load(url: URL, title: String, startMs: Int, cues: [SubtitleCue], shiftMs: Int) {
+        isStopping = false
+        loadGeneration += 1
+        let generation = loadGeneration
+
+        // A new load invalidates everything about the previous one.
+        cancelPendingSeek()
+        activeContentID = nil
+        activeMediaSessionID = nil
+        resetTVStartTracking()
+        pendingInitialSeekMs = startMs > 0 ? startMs : nil
+        subtitleRequested = !cues.isEmpty
+        didRequestInitialSubtitleTracks = false
+        isSubtitleActive = false
+        currentPositionMs = 0
+        durationMs = 0
+
+        let request = PendingLoad(url: url, title: title, startMs: startMs, cues: cues, shiftMs: shiftMs)
+        pendingLoad = request
+        currentMedia = nil
+
+        server?.stop()
+        server = nil
+
+        let vttText = cues.isEmpty ? nil : SubtitleParser.toWebVTT(cues, shiftMs: shiftMs)
+        let needsServer = url.isFileURL || vttText != nil
+
+        if needsServer {
+            state = .loading
+            let newServer = LocalMediaServer(
+                fileURL: url.isFileURL ? url : nil,
+                subtitleData: vttText.map { Data($0.utf8) }
+            )
+            server = newServer
+            newServer.start { [weak self] result in
+                Task { @MainActor [weak self] in
+                    guard let self, generation == self.loadGeneration else { return }
+                    switch result {
+                    case .success:
+                        guard newServer.mediaURL != nil || !url.isFileURL else {
+                            state = .error("Kunne ikke dele filen med TV'et.")
+                            return
+                        }
+                        self.currentMedia = self.makeCurrentMedia(
+                            request: request,
+                            mediaURLString: newServer.mediaURL?.absoluteString ?? url.absoluteString,
+                            subtitleURL: newServer.subtitleURL
+                        )
+                        self.queueLoadIfPossible()
+                    case .failure:
+                        state = .error("Kunne ikke dele filen med TV'et.")
+                    }
+                }
+            }
+        } else {
+            currentMedia = makeCurrentMedia(
+                request: request,
+                mediaURLString: url.absoluteString,
+                subtitleURL: nil
+            )
+            state = .loading
+            queueLoadIfPossible()
+        }
+    }
+
+    private func makeCurrentMedia(request: PendingLoad, mediaURLString: String, subtitleURL: URL?) -> CurrentMedia {
+        CurrentMedia(
+            contentID: mediaURLString,
+            contentType: Self.mediaContentType(for: request.url),
+            title: request.title,
+            subtitleURL: subtitleURL
+        )
+    }
+
+    private static func mediaContentType(for url: URL) -> String {
+        switch url.pathExtension.lowercased() {
+        case "mp4", "m4v": return "video/mp4"
+        case "mov": return "video/quicktime"
+        case "m3u8": return "application/vnd.apple.mpegurl"
+        default: return "video/mp4"
+        }
+    }
+
+    /// Hands the prepared media to the receiver when a media client exists.
+    /// When the session is not up yet, the load stays pending and is queued
+    /// from the session-started callback instead.
+    private func queueLoadIfPossible(autoplay: Bool = true) {
+        guard let media = currentMedia, let client = activeMediaClient else { return }
+        let information = buildMediaInformation(media: media, autoplay: autoplay)
+        activeContentID = media.contentID
+        state = .loading
+        client.loadMedia(information)
+    }
+
+    private func buildMediaInformation(media: CurrentMedia, autoplay: Bool) -> GCKMediaInformation {
+        let builder = GCKMediaInformationBuilder(contentID: media.contentID)
+        builder.streamType = .buffered
+        builder.contentType = media.contentType
+        builder.autoplayEnabled = autoplay
+
+        let metadata = GCKMediaMetadata(metadataType: .movie)
+        metadata.setString(media.title, forKey: kGCKMetadataKeyTitle)
+        builder.metadata = metadata
+
+        if let subtitleURL = media.subtitleURL {
+            let trackBuilder = GCKMediaTrackBuilder(identifier: Self.textTrackID)
+            trackBuilder.contentIdentifier = subtitleURL.absoluteString
+            trackBuilder.contentType = "text/vtt"
+            trackBuilder.type = .text
+            trackBuilder.subtype = .subtitles
+            trackBuilder.name = "Dansk"
+            trackBuilder.languageCode = "da"
+            builder.mediaTracks = [trackBuilder.build()]
+        }
+        return builder.build()
+    }
+
+    // MARK: - Transport controls
+
+    public func play() {
+        activeMediaClient?.play()
+    }
+
+    public func pause() {
+        activeMediaClient?.pause()
+    }
+
+    public func seek(toMs: Int) {
+        performSeek(toMs: toMs, showsSeeking: true)
+    }
+
+    private func performSeek(toMs: Int, showsSeeking: Bool) {
+        guard let client = activeMediaClient, currentMedia != nil else { return }
+        let targetMs = max(0, toMs)
+        let wasPaused = state == .paused || lastPlayerState == .paused
+
+        seekGeneration += 1
+        let generation = seekGeneration
+        pendingSeek = PendingSeek(
+            targetMs: targetMs,
+            generation: generation,
+            showsSeeking: showsSeeking,
+            expiresAt: Date().addingTimeInterval(5)
+        )
+        // Show the requested position immediately (requirement: optimistic UI).
+        currentPositionMs = targetMs
+        if showsSeeking {
+            state = .seeking
+        }
+
+        let options = GCKMediaSeekOptions()
+        options.resumeState = wasPaused ? .paused : .playing
+        client.seek(toTimeInterval: TimeInterval(targetMs) / 1000.0, options: options)
+
+        seekTimeoutTask?.cancel()
+        seekTimeoutTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: Self.seekExpirySeconds)
+            guard let self, !Task.isCancelled,
+                  let pending = self.pendingSeek,
+                  pending.generation == generation,
+                  Date() >= pending.expiresAt else { return }
+            // The TV never landed near the target: fall back to its actual time.
+            self.pendingSeek = nil
+            self.currentPositionMs = self.lastConfirmedPositionMs
+            self.state = self.lastPlayerState == .playing ? .playing : .paused
+        }
+    }
+
+    private func cancelPendingSeek() {
+        seekTimeoutTask?.cancel()
+        seekTimeoutTask = nil
+        pendingSeek = nil
+    }
+
+    // MARK: - Subtitles
+
+    public func setSubtitleEnabled(_ on: Bool) {
+        subtitleRequested = on
+        guard let client = activeMediaClient, currentMedia?.subtitleURL != nil else { return }
+        if on {
+            client.setActiveTrackIDs([NSNumber(value: Self.textTrackID)])
+        } else {
+            client.setActiveTrackIDs([])
+        }
+        // isSubtitleActive is deliberately NOT touched here. It only follows
+        // the TV's confirmation via GCKMediaStatus.activeTrackIDs.
+    }
+
+    // MARK: - Stop / cleanup
+
+    public func stop() {
+        isStopping = true
+        loadGeneration += 1 // invalidate any in-flight server start completion
+        cancelReconnect()
+        cancelPendingSeek()
+        if let client = activeMediaClient {
+            client.remove(self)
+            activeMediaClient = nil
+        }
+        sessionManager.endSessionAndStopApplication()
+        unregisterSessionListener()
+        if isDiscoveryListenerRegistered {
+            discoveryManager.listener = nil
+            isDiscoveryListenerRegistered = false
+        }
+        discoveryManager.stopDiscovery()
+        server?.stop()
+        server = nil
+
+        pendingLoad = nil
+        currentMedia = nil
+        activeContentID = nil
+        activeMediaSessionID = nil
+        targetDevice = nil
+        reconnectAttempts = 0
+        wasPlayingBeforeDisconnect = false
+        didCaptureWasPlaying = false
+        isRestoringAfterReconnect = false
+        isSubtitleActive = false
+        currentPositionMs = 0
+        durationMs = 0
+        resetTVStartTracking()
+        state = .stopped
+        // isStopping stays true until the next connect()/load() so a late
+        // session-ended callback cannot resurrect a stopped cast.
+    }
+
+    // MARK: - Reconnection
+
+    private func cancelReconnect() {
+        reconnectTask?.cancel()
+        reconnectTask = nil
+    }
+
+    private func captureWasPlayingBeforeDisconnect() {
+        guard !didCaptureWasPlaying else { return }
+        didCaptureWasPlaying = true
+        wasPlayingBeforeDisconnect = state == .playing || lastPlayerState == .playing
+    }
+
+    /// Schedules the next reconnection attempt, or fails permanently after
+    /// the third attempt with the shared Danish castFailed message.
+    private func attemptReconnection() {
+        guard !isStopping else { return }
+        captureWasPlayingBeforeDisconnect()
+
+        guard reconnectAttempts < Self.maxReconnectAttempts, let device = targetDevice else {
+            failAfterReconnectExhausted()
+            return
+        }
+        reconnectAttempts += 1
+        state = .reconnecting
+        isRestoringAfterReconnect = true
+
+        cancelReconnect()
+        reconnectTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: Self.reconnectDelaySeconds)
+            guard let self, !Task.isCancelled, !self.isStopping, self.state == .reconnecting else { return }
+            self.sessionManager.startSession(with: device)
+        }
+    }
+
+    private func failAfterReconnectExhausted() {
+        cancelReconnect()
+        cancelPendingSeek()
+        server?.stop()
+        server = nil
+        isRestoringAfterReconnect = false
+        state = .error("Kunne ikke forbinde til TV'et efter tre forsøg.")
+    }
+
+    // MARK: - TV start tracking (hasStartedOnTV)
+
+    private func resetTVStartTracking() {
+        hasStartedOnTV = false
+        positivePositionMoves = 0
+        lastStreamPositionSeconds = nil
+        lastConfirmedPositionMs = 0
+        lastPlayerState = .unknown
+    }
+
+    /// Cast only counts as started once the TV's own playback clock has moved
+    /// forward with a positive difference at least twice.
+    private func trackTVPosition(seconds: Double) {
+        guard seconds.isFinite, seconds >= 0 else { return }
+        if let last = lastStreamPositionSeconds, seconds > last + 0.001 {
+            positivePositionMoves += 1
+            if positivePositionMoves >= 2 && !hasStartedOnTV {
+                hasStartedOnTV = true
+                // Playback is genuinely running on the TV; a future drop is a
+                // new incident and gets a fresh set of three attempts.
+                reconnectAttempts = 0
+            }
+        }
+        lastStreamPositionSeconds = seconds
+        lastConfirmedPositionMs = Int((seconds * 1000).rounded())
+    }
+
+    // MARK: - Session / media-client wiring
+
+    private func registerMediaClient(for session: AnyObject) {
+        let castSession = (session as? GCKCastSession) ?? sessionManager.currentCastSession
+        guard let client = castSession?.remoteMediaClient else { return }
+        if let previous = activeMediaClient, previous !== client {
+            previous.remove(self)
+        }
+        activeMediaClient = client
+        client.add(self)
+
+        if isRestoringAfterReconnect {
+            // Reload the same media at the TV's last confirmed position.
+            // Autoplay only when it was playing before the drop (no auto-restart).
+            if currentMedia != nil {
+                pendingInitialSeekMs = lastConfirmedPositionMs > 0 ? lastConfirmedPositionMs : pendingInitialSeekMs
+                didRequestInitialSubtitleTracks = false
+                queueLoadIfPossible(autoplay: wasPlayingBeforeDisconnect)
+            }
+            isRestoringAfterReconnect = false
+            didCaptureWasPlaying = false
+        } else {
+            queueLoadIfPossible()
+        }
+    }
+
+    private func unregisterMediaClient() {
+        activeMediaClient?.remove(self)
+        activeMediaClient = nil
+    }
+}
+
+// MARK: - GCKDiscoveryManagerListener
+
+extension CastController: GCKDiscoveryManagerListener {
+    public func discoveryManager(_ manager: GCKDiscoveryManager, didInsert device: GCKDevice, at index: UInt) {
+        let clamped = min(Int(index), gckDevices.count)
+        if let existing = gckDevices.firstIndex(where: { $0.deviceID == device.deviceID }) {
+            gckDevices[existing] = device
+        } else {
+            gckDevices.insert(device, at: clamped)
+        }
+        rebuildDeviceList()
+    }
+
+    public func discoveryManager(_ manager: GCKDiscoveryManager, didUpdate device: GCKDevice, at index: UInt) {
+        if let existing = gckDevices.firstIndex(where: { $0.deviceID == device.deviceID }) {
+            gckDevices[existing] = device
+        } else {
+            gckDevices.insert(device, at: min(Int(index), gckDevices.count))
+        }
+        rebuildDeviceList()
+    }
+
+    public func discoveryManager(_ manager: GCKDiscoveryManager, didRemove device: GCKDevice, at index: UInt) {
+        gckDevices.removeAll { $0.deviceID == device.deviceID }
+        rebuildDeviceList()
+    }
+}
+
+// MARK: - GCKSessionManagerListener
+
+extension CastController: GCKSessionManagerListener {
+    public func sessionManager(_ manager: GCKSessionManager, didStart session: GCKSession) {
+        if case .connecting = state {
+            state = .loading
+        }
+        registerMediaClient(for: session)
+        if activeMediaClient == nil {
+            // Session is up but no media client yet; the load stays pending.
+            state = currentMedia == nil ? .connecting : .loading
+        }
+    }
+
+    public func sessionManager(_ manager: GCKSessionManager, didResume session: GCKSession) {
+        registerMediaClient(for: session)
+        if state == .reconnecting {
+            state = .loading
+        }
+    }
+
+    public func sessionManager(_ manager: GCKSessionManager, willEnd session: GCKSession) {
+        // Cleanup happens in didEnd / stop(); willEnd only marks intent.
+    }
+
+    public func sessionManager(_ manager: GCKSessionManager, didEnd session: GCKSession, withError error: Error?) {
+        unregisterMediaClient()
+        guard !isStopping else { return }
+        if error != nil {
+            attemptReconnection()
+        } else {
+            // Ended cleanly (stopped from the TV or another sender).
+            cancelReconnect()
+            server?.stop()
+            server = nil
+            isSubtitleActive = false
+            state = .stopped
+        }
+    }
+
+    public func sessionManager(_ manager: GCKSessionManager, didFailToStart session: GCKSession, withError error: Error) {
+        unregisterMediaClient()
+        guard !isStopping else { return }
+        attemptReconnection()
+    }
+
+    public func sessionManager(_ manager: GCKSessionManager, didSuspend session: GCKSession, with reason: GCKConnectionSuspendReason) {
+        guard !isStopping, reason == .connectionLost else { return }
+        if case .error = state { return }
+        captureWasPlayingBeforeDisconnect()
+        state = .reconnecting
+        isRestoringAfterReconnect = true
+    }
+}
+
+// MARK: - GCKRemoteMediaClientListener
+
+extension CastController: GCKRemoteMediaClientListener {
+    public func remoteMediaClient(_ client: GCKRemoteMediaClient, didUpdate mediaStatus: GCKMediaStatus?) {
+        guard let status = mediaStatus, client === activeMediaClient else { return }
+
+        // Drop statuses from an older load/session (stale generation guard).
+        if let contentID = status.mediaInformation?.contentID,
+           let active = activeContentID, contentID != active {
+            return
+        }
+        let sessionID = status.mediaSessionID
+        if sessionID != 0 {
+            if let active = activeMediaSessionID, active != sessionID {
+                return
+            }
+            if activeMediaSessionID == nil {
+                activeMediaSessionID = sessionID
+            }
+        }
+
+        lastPlayerState = status.playerState
+        trackTVPosition(seconds: status.streamPosition)
+        if status.streamDuration.isFinite && status.streamDuration > 0 {
+            durationMs = Int((status.streamDuration * 1000).rounded())
+        }
+
+        // Subtitle truth comes from the TV only: the track ID must be present
+        // in activeTrackIDs. Requesting a track never sets this flag.
+        let activeTrackIDs = Set(status.activeTrackIDs.map { $0.intValue })
+        isSubtitleActive = currentMedia?.subtitleURL != nil
+            && activeTrackIDs.contains(Int(Self.textTrackID))
+
+        // First live status after a load: request the subtitle track once,
+        // and honour an initial start position with a single seek.
+        if !didRequestInitialSubtitleTracks, status.playerState != .idle, status.playerState != .unknown {
+            didRequestInitialSubtitleTracks = true
+            if subtitleRequested, currentMedia?.subtitleURL != nil {
+                client.setActiveTrackIDs([NSNumber(value: Self.textTrackID)])
+            }
+        }
+        if let initialSeekMs = pendingInitialSeekMs {
+            pendingInitialSeekMs = nil
+            if initialSeekMs > 0 {
+                performSeek(toMs: initialSeekMs, showsSeeking: false)
+            }
+        }
+
+        // Seek confirmation: land within 3 s of the target, else keep waiting
+        // for the 5 s expiry to fall back to the TV's actual time.
+        var seekConfirmed = false
+        if let pending = pendingSeek {
+            if abs(lastConfirmedPositionMs - pending.targetMs) <= Self.seekConfirmToleranceMs {
+                seekConfirmed = true
+                cancelPendingSeek()
+                currentPositionMs = lastConfirmedPositionMs
+            }
+        }
+        if pendingSeek == nil && !seekConfirmed {
+            currentPositionMs = lastConfirmedPositionMs
+        }
+
+        // Map the player state, except while an unconfirmed seek is showing.
+        if pendingSeek == nil {
+            switch status.playerState {
+            case .playing:
+                state = .playing
+            case .paused:
+                state = .paused
+            case .buffering:
+                if !hasStartedOnTV {
+                    state = .loading
+                }
+            case .idle, .unknown:
+                break
+            @unknown default:
+                break
+            }
+        }
+    }
+
+    public func remoteMediaClient(_ client: GCKRemoteMediaClient, didUpdateWithError error: Error) {
+        guard client === activeMediaClient, !isStopping else { return }
+        switch state {
+        case .playing, .paused, .seeking, .loading:
+            attemptReconnection()
+        default:
+            break
+        }
+    }
+}
+
+#endif
