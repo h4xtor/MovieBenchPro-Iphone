@@ -1,10 +1,10 @@
-﻿import Foundation
+import Foundation
 
 /// Byte to text conversion for subtitle files.
 ///
 /// The order in `decode` is the contract from docs/ARKITEKTUR.md section 4 and
 /// must not be rearranged: BOM, declared charset, null-byte heuristic, strict
-/// UTF-8, then Windows-1252. Danish letters (Ã¦ Ã¸ Ã¥ Ã† Ã˜ Ã…) have to survive every
+/// UTF-8, then Windows-1252. Danish letters (æ ø å Æ Ø Å) have to survive every
 /// path.
 enum SubtitleTextDecoder {
 

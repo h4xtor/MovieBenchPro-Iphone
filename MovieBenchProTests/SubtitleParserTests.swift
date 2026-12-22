@@ -83,6 +83,29 @@ final class SubtitleParserTests: XCTestCase {
         XCTAssertEqual(cues[1].text, "Højt")
     }
 
+    func test_vtt_cue_id_der_starter_med_NOTE_droppes_ikke() throws {
+        let source = """
+        WEBVTT
+
+        NOTE
+        en kommentar alene
+
+        NOTE med tekst på samme linje
+
+        NOTE\tmed tab
+
+        NOTEBOOK
+        00:00:01.000 --> 00:00:02.000
+        Cue med id NOTEBOOK
+
+        NOTE-2
+        00:00:03.000 --> 00:00:04.000
+        Cue med id NOTE-2
+        """
+        let cues = try parse(source)
+        XCTAssertEqual(cues.map(\.text), ["Cue med id NOTEBOOK", "Cue med id NOTE-2"])
+    }
+
     func test_srt_og_vtt_med_samme_indhold_giver_samme_cues() throws {
         let srt = """
         1
