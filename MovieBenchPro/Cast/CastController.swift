@@ -430,7 +430,11 @@ public final class CastController: NSObject, CastingControlling, CastingStreamCo
             // The TV never landed near the target: fall back to its actual time.
             self.pendingSeek = nil
             self.currentPositionMs = self.lastConfirmedPositionMs
-            self.state = self.lastPlayerState == .playing ? .playing : .paused
+            if self.lastPlayerState == .playing {
+                self.state = self.hasStartedOnTV ? .playing : .loading
+            } else {
+                self.state = .paused
+            }
         }
     }
 
@@ -511,6 +515,28 @@ public final class CastController: NSObject, CastingControlling, CastingStreamCo
         guard !didCaptureWasPlaying else { return }
         didCaptureWasPlaying = true
         wasPlayingBeforeDisconnect = state == .playing || lastPlayerState == .playing
+    }
+
+    /// True for the Cast SDK's cancelled error (e.g. the user rejected the
+    /// Cast terms of service, or the session was cancelled by the platform).
+    /// Google's 4.8.4 release notes: the app must NOT automatically retry
+    /// when a cast fails or disconnects with GCKErrorCodeCancelled.
+    static func isCancelledError(_ error: Error?) -> Bool {
+        guard let gckError = error as? GCKError else { return false }
+        return gckError.code == .cancelled
+    }
+
+    /// Ends a cancelled cast without any reconnect attempt: clears pending
+    /// work, stops the local server and lands in .stopped.
+    private func handleCancelled() {
+        cancelReconnect()
+        cancelPendingSeek()
+        server?.stop()
+        server = nil
+        isRestoringAfterReconnect = false
+        didCaptureWasPlaying = false
+        isSubtitleActive = false
+        state = .stopped
     }
 
     /// Schedules the next reconnection attempt, or fails permanently after
@@ -659,7 +685,11 @@ extension CastController: GCKSessionManagerListener {
     public func sessionManager(_ manager: GCKSessionManager, didEnd session: GCKSession, withError error: Error?) {
         unregisterMediaClient()
         guard !isStopping else { return }
-        if error != nil {
+        if Self.isCancelledError(error) {
+            // User or platform cancelled the cast (e.g. declined Cast terms):
+            // never auto-retry.
+            handleCancelled()
+        } else if error != nil {
             attemptReconnection()
         } else {
             // Ended cleanly (stopped from the TV or another sender).
@@ -674,7 +704,11 @@ extension CastController: GCKSessionManagerListener {
     public func sessionManager(_ manager: GCKSessionManager, didFailToStart session: GCKSession, withError error: Error) {
         unregisterMediaClient()
         guard !isStopping else { return }
-        attemptReconnection()
+        if Self.isCancelledError(error) {
+            handleCancelled()
+        } else {
+            attemptReconnection()
+        }
     }
 
     public func sessionManager(_ manager: GCKSessionManager, didSuspend session: GCKSession, with reason: GCKConnectionSuspendReason) {
@@ -753,7 +787,15 @@ extension CastController: GCKRemoteMediaClientListener {
         if pendingSeek == nil {
             switch status.playerState {
             case .playing:
-                state = .playing
+                // ARKITEKTUR 9: a cast only counts as playing once the TV's
+                // own clock has moved (hasStartedOnTV). Until then the
+                // player state stays .loading even though the receiver
+                // already reports playerState == .playing.
+                if hasStartedOnTV {
+                    state = .playing
+                } else if state != .connecting {
+                    state = .loading
+                }
             case .paused:
                 state = .paused
             case .buffering:
@@ -770,6 +812,10 @@ extension CastController: GCKRemoteMediaClientListener {
 
     public func remoteMediaClient(_ client: GCKRemoteMediaClient, didUpdateWithError error: Error) {
         guard client === activeMediaClient, !isStopping else { return }
+        if Self.isCancelledError(error) {
+            handleCancelled()
+            return
+        }
         switch state {
         case .playing, .paused, .seeking, .loading:
             attemptReconnection()
