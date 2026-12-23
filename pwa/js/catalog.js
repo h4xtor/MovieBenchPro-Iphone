@@ -1,9 +1,8 @@
 // Catalogue for the Katalog view. catalog.json is the source of truth and
 // mirrors the Android app's Catalog.java row for row.
 //
-// The embedded rows below keep the synchronous legacy exports (build,
-// allSites, filterSites, allUrls) working for consumers that cannot await
-// loadCatalog(). Keep them identical to catalog.json.
+// EMBEDDED_ROWS is the offline fallback used by loadCatalog() when
+// catalog.json cannot be fetched. Keep it identical to catalog.json.
 
 import * as store from './store.js';
 
@@ -23,11 +22,11 @@ const COLUMN_BREAKPOINTS = [
   { query: '(min-width: 600px)', columns: '3' },
 ];
 
-export function site(name, url, note, mirrors = []) {
+function site(name, url, note, mirrors = []) {
   return { name, url, note: note || '', mirrors: mirrors || [] };
 }
 
-export function header(text) {
+function header(text) {
   return { header: text };
 }
 
@@ -168,37 +167,14 @@ export function loadCatalog() {
         return response.json();
       })
       .then((raw) => normalizeCatalog(raw))
-      .catch((error) => {
+      .catch(() => {
+        // Offline or bad response: render from the identical embedded copy and
+        // allow the next call to retry the fetch.
         catalogPromise = null;
-        throw error;
+        return normalizeCatalog(EMBEDDED_ROWS);
       });
   }
   return catalogPromise;
-}
-
-/** All rows (headers and sites) from the embedded copy, in catalogue order. */
-export function build() {
-  return filterCatalogRows(EMBEDDED_ROWS, '');
-}
-
-/** All sites (no headers), in catalogue order. */
-export function allSites() {
-  return build().filter((row) => !row.header);
-}
-
-function legacyHeading(text) {
-  const gloss = SECTION_GLOSS.get(text);
-  return gloss ? `${text} · ${gloss}` : text;
-}
-
-/**
- * Legacy synchronous filter kept for app.js. New code should call
- * loadCatalog() + renderCatalog().
- */
-export function filterSites(query) {
-  return filterCatalogRows(EMBEDDED_ROWS, query).map((row) =>
-    row.header ? { header: legacyHeading(row.header) } : row
-  );
 }
 
 /** [primary URL, ...mirrors] for the mirror picker. */
@@ -211,24 +187,18 @@ export function allUrls(siteEntry) {
 
 // --- Recents -------------------------------------------------------------
 
+// Recents have one source: the ordered name list in store's 'recents' setting.
 async function readRecents() {
-  const [shared, dedicated] = await Promise.all([
-    store.getSetting(RECENTS_KEY, []).catch(() => []),
-    typeof store.getRecents === 'function' ? store.getRecents().catch(() => []) : [],
-  ]);
-  // The ordered setting list wins; the recents store is merged in for entries
-  // written by the legacy app.js path.
-  const merged = [];
+  const stored = await store.getSetting(RECENTS_KEY, []).catch(() => []);
+  if (!Array.isArray(stored)) return [];
+  const names = [];
   const seen = new Set();
-  for (const list of [shared, dedicated]) {
-    if (!Array.isArray(list)) continue;
-    for (const name of list) {
-      if (typeof name !== 'string' || name.length === 0 || seen.has(name)) continue;
-      seen.add(name);
-      merged.push(name);
-    }
+  for (const name of stored) {
+    if (typeof name !== 'string' || name.length === 0 || seen.has(name)) continue;
+    seen.add(name);
+    names.push(name);
   }
-  return merged.slice(0, RECENTS_LIMIT);
+  return names.slice(0, RECENTS_LIMIT);
 }
 
 async function recordRecent(name) {

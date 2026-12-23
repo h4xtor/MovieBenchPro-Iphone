@@ -138,7 +138,7 @@ final class ContainerGateTests: XCTestCase {
         avi += Array("AVI ".utf8)
         XCTAssertEqual(ContainerGate.verdict(forHeader: avi), .needsTranscode)
 
-        XCTAssertEqual(ContainerGate.verdict(forHeader: Array("FLV\x01".utf8)), .needsTranscode)
+        XCTAssertEqual(ContainerGate.verdict(forHeader: Array("FLV".utf8) + [0x01]), .needsTranscode)
         XCTAssertEqual(ContainerGate.verdict(forHeader: [0x1A, 0x45, 0xDF, 0xA3, 0x00]), .needsRemux)
     }
 
