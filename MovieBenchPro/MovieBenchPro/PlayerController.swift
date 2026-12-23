@@ -219,7 +219,10 @@ final class PlayerController: ObservableObject {
             return
         }
 
-        state = .loading
+        // During a reconnect attempt the state must stay .reconnecting
+        // ("Genforbinder…") until the item is ready; a fresh load shows
+        // "Indlæser…" instead.
+        state = preserveReconnectAttempts ? .reconnecting : .loading
         let newItem = AVPlayerItem(asset: AVURLAsset(url: url))
         item = newItem
         player.replaceCurrentItem(with: newItem)
@@ -641,8 +644,24 @@ final class PlayerController: ObservableObject {
 
     // MARK: - Cast (only through CastingControlling and CastAvailability)
 
+    // Connects to the TV without a locally loaded item (used by the TV
+    // picker when opened from the web player, which casts a captured
+    // stream URL separately). Does not depend on currentURL.
+    func connectOnly(to device: CastDevice) {
+        guard let castModel else { return }
+        castSessionActive = true
+        castModel.connect(to: device)
+        state = .connecting
+    }
+
     func startCasting(to device: CastDevice) {
-        guard let castModel, let url = currentURL else { return }
+        guard let castModel else { return }
+        // Nothing loaded locally (web player): connect to the TV only, the
+        // stream itself is sent afterwards via the shared CastSessionModel.
+        guard let url = currentURL else {
+            connectOnly(to: device)
+            return
+        }
         savePositionNow()
         player.pause()
         castSessionActive = true
@@ -655,29 +674,6 @@ final class PlayerController: ObservableObject {
             shiftMs: subtitleTimeline.shiftMs
         )
         state = .connecting
-    }
-
-    // Remote stream (HLS/DASH/MP4 from a web page) cast directly to the TV.
-    func castStream(
-        url: URL,
-        title: String,
-        cues: [SubtitleCue],
-        shiftMs: Int,
-        contentTypeOverride: String?
-    ) -> Bool {
-        guard let castModel else { return false }
-        castSessionActive = true
-        player.pause()
-        castModel.loadStream(
-            url: url,
-            title: title,
-            startMs: currentTimeMs,
-            cues: cues,
-            shiftMs: shiftMs,
-            contentTypeOverride: contentTypeOverride
-        )
-        state = .connecting
-        return true
     }
 
     func stopCasting() {

@@ -1,10 +1,10 @@
 // CastBridge.swift
 // Thin, unguarded bridge between the player/UI (Builder 1) and the real
 // Chromecast implementation. This file is included in BOTH build targets
-// (iOS 16 with Google Cast linked, iOS 15 legacy without it), so it must
-// compile with and without the GoogleCast module. The real implementation
-// lives behind #if canImport(GoogleCast) in LocalMediaServer.swift and
-// CastController.swift.
+// (iOS 16 with Google Cast SDK 4.8.6 via SPM, iOS 15 legacy with Google
+// Cast SDK 4.8.4 as a vendored XCFramework), so both link the GoogleCast
+// module. The real implementation lives behind #if canImport(GoogleCast)
+// in LocalMediaServer.swift and CastController.swift.
 
 import Foundation
 import Combine
@@ -22,8 +22,9 @@ public enum CastState: Equatable, Sendable {
     case error(String)
 }
 
-/// The stable surface Builder 1 codes against. Identical in both targets;
-/// in the legacy target there is simply no implementation behind it.
+/// The stable surface Builder 1 codes against. Identical in both targets,
+/// and backed by the real controller in both (SDK 4.8.6 on iOS 16,
+/// SDK 4.8.4 on iOS 15).
 @MainActor
 public protocol CastingControlling: AnyObject, ObservableObject {
     var devices: [CastDevice] { get }
@@ -45,7 +46,8 @@ public protocol CastingControlling: AnyObject, ObservableObject {
 /// picked up by WebPlayerView). Kept OUT of CastingControlling so the 4c
 /// contract stays unchanged; callers that need it use
 /// CastAvailability.makeStreamCapable(). The concrete CastController conforms
-/// to both protocols. In the iOS 15 target makeStreamCapable() is nil.
+/// to both protocols, so makeStreamCapable() returns it in both targets
+/// (iOS 15 with SDK 4.8.4, iOS 16 with SDK 4.8.6).
 @MainActor
 public protocol CastingStreamControlling: AnyObject {
     func loadStream(url: URL, title: String, startMs: Int, cues: [SubtitleCue], shiftMs: Int, contentTypeOverride: String?)

@@ -1,10 +1,15 @@
 import SwiftUI
 
-// TV picker. Presented only when CastAvailability.isSupported is true;
-// in the iOS 15 build the Cast button does not exist at all.
+// TV picker. Presented only when CastAvailability.isSupported is true.
+// Both app targets link Google Cast (4.8.6 on iOS 16, 4.8.4 on iOS 15),
+// so the Cast button exists in both editions. "Forbind" connects to the
+// chosen device even when no local item is loaded (web player flow).
 struct CastView: View {
     let playerController: PlayerController
     @ObservedObject var castModel: CastSessionModel
+    // Called right after "Forbind" has started the connection. The web
+    // player uses it to close the picker so the queued stream is sent.
+    var onConnected: (() -> Void)? = nil
     @Environment(\.dismiss) private var dismiss
     @State private var selectedDevice: CastDevice?
 
@@ -79,6 +84,7 @@ struct CastView: View {
         Button("Forbind") {
             if let device = selectedDevice ?? model.devices.first {
                 playerController.startCasting(to: device)
+                onConnected?()
             }
         }
         .accessibilityIdentifier("cast.forbind")
