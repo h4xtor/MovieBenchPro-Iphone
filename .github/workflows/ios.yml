@@ -292,7 +292,7 @@ jobs:
     name: Klik-test — iPhone
     needs: fixtures
     runs-on: macos-15-intel
-    timeout-minutes: 30
+    timeout-minutes: 45
 
     steps:
       - uses: actions/checkout@v4
@@ -359,7 +359,7 @@ jobs:
     name: Klik-test — iPad
     needs: fixtures
     runs-on: macos-15-intel
-    timeout-minutes: 30
+    timeout-minutes: 45
 
     steps:
       - uses: actions/checkout@v4

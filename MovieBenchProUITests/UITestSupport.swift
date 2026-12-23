@@ -33,9 +33,36 @@ class UITestBase: XCTestCase {
         app.launchArguments = [Argument.reset] + arguments
         app.launch()
 
+        // Appen starter på Katalog-fanen. Klassens tests tager udgangspunkt i
+        // Bibliotek; en launch direkte til afspilleren dækker fanebaren, så der
+        // springes faneskiftet over.
+        let opensPlayer = arguments.contains(Argument.videoPath)
+            || arguments.contains(Argument.forceError)
+        if !opensPlayer {
+            selectTab("Bibliotek")
+        }
+
         if let orientation {
             applyOrientation(orientation)
         }
+    }
+
+    /// Skifter til en fane i TabView'et. Finder knappen i tab-baren først og
+    /// falder tilbage til en vilkårlig knap med samme titel (iPadOS 18 tegner
+    /// fanebaren som en flydende bjælke uden for den klassiske tab bar).
+    @discardableResult
+    func selectTab(_ title: String, timeout: TimeInterval = 10) -> Bool {
+        let tabBarButton = app.tabBars.buttons[title]
+        if tabBarButton.waitForExistence(timeout: timeout), tabBarButton.isHittable {
+            tabBarButton.tap()
+            return true
+        }
+        let anyButton = app.buttons[title]
+        if anyButton.waitForExistence(timeout: min(timeout, 3)), anyButton.isHittable {
+            anyButton.tap()
+            return true
+        }
+        return false
     }
 
     /// Both orientations, in the order every screenshot test uses.
@@ -132,11 +159,13 @@ class UITestBase: XCTestCase {
         let screen = element("skaerm.indstillinger")
         if screen.waitForExistence(timeout: 2) { return screen }
 
-        let button = app.buttons.matching(
-            NSPredicate(format: "label CONTAINS[c] %@", "Indstillinger")
-        ).firstMatch
-        if button.waitForExistence(timeout: 5) {
-            button.tap()
+        if !selectTab("Indstillinger") {
+            let button = app.buttons.matching(
+                NSPredicate(format: "label CONTAINS[c] %@", "Indstillinger")
+            ).firstMatch
+            if button.waitForExistence(timeout: 5) {
+                button.tap()
+            }
         }
         return waitFor("skaerm.indstillinger", file: file, line: line)
     }
