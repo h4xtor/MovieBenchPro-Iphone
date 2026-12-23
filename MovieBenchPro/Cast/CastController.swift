@@ -44,6 +44,7 @@ public final class CastController: NSObject, CastingControlling, CastingStreamCo
     private static let reconnectDelaySeconds: UInt64 = 1_500_000_000 // 1.5 s between attempts
     private static let seekConfirmToleranceMs = 3_000
     private static let seekExpirySeconds: UInt64 = 5_000_000_000 // 5 s pending-seek expiry
+    private static let loadTimeoutSeconds: UInt64 = 15_000_000_000 // 15 s without the TV clock moving
 
     // MARK: - Private bookkeeping
 
@@ -98,6 +99,7 @@ public final class CastController: NSObject, CastingControlling, CastingStreamCo
 
     private var pendingSeek: PendingSeek?
     private var seekTimeoutTask: Task<Void, Never>?
+    private var loadingTimeoutTask: Task<Void, Never>?
     private var reconnectTask: Task<Void, Never>?
     private var reconnectAttempts = 0
     private var wasPlayingBeforeDisconnect = false
@@ -347,7 +349,33 @@ public final class CastController: NSObject, CastingControlling, CastingStreamCo
         options.autoplay = autoplay
         activeContentID = media.contentID
         state = .loading
+        startLoadingTimeout()
         client.loadMedia(information, with: options)
+    }
+
+    /// Starts the ceiling on how long the cast may sit in .loading without
+    /// the TV clock moving. If the receiver never reports two forward
+    /// streamPosition steps (e.g. it says "playing" but stays at 0 s), the
+    /// user gets a Danish error instead of an endless "Indlæser…".
+    private func startLoadingTimeout() {
+        loadingTimeoutTask?.cancel()
+        loadingTimeoutTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: Self.loadTimeoutSeconds)
+            guard let self, !Task.isCancelled, !self.isStopping,
+                  self.state == .loading, !self.hasStartedOnTV else { return }
+            self.loadingTimeoutTask = nil
+            self.cancelReconnect()
+            self.cancelPendingSeek()
+            self.server?.stop()
+            self.server = nil
+            self.isRestoringAfterReconnect = false
+            self.state = .error("Kunne ikke forbinde til TV'et efter tre forsøg.")
+        }
+    }
+
+    private func cancelLoadingTimeout() {
+        loadingTimeoutTask?.cancel()
+        loadingTimeoutTask = nil
     }
 
     private func buildMediaInformation(media: CurrentMedia) -> GCKMediaInformation {
@@ -483,6 +511,19 @@ public final class CastController: NSObject, CastingControlling, CastingStreamCo
             isDiscoveryListenerRegistered = false
         }
         discoveryManager.stopDiscovery()
+        resetCastState()
+        state = .stopped
+        // isStopping stays true until the next connect()/load() so a late
+        // session-ended callback cannot resurrect a stopped cast.
+    }
+
+    /// Clears every trace of the current cast: server, timers, media identity
+    /// and TV tracking. Shared by stop() and handleCancelled() so a cancelled
+    /// stream can never be auto-loaded again by the next connect()/didStart.
+    private func resetCastState() {
+        cancelReconnect()
+        cancelPendingSeek()
+        cancelLoadingTimeout()
         server?.stop()
         server = nil
 
@@ -491,6 +532,7 @@ public final class CastController: NSObject, CastingControlling, CastingStreamCo
         activeContentID = nil
         activeMediaSessionID = nil
         targetDevice = nil
+        pendingInitialSeekMs = nil
         reconnectAttempts = 0
         wasPlayingBeforeDisconnect = false
         didCaptureWasPlaying = false
@@ -499,9 +541,6 @@ public final class CastController: NSObject, CastingControlling, CastingStreamCo
         currentPositionMs = 0
         durationMs = 0
         resetTVStartTracking()
-        state = .stopped
-        // isStopping stays true until the next connect()/load() so a late
-        // session-ended callback cannot resurrect a stopped cast.
     }
 
     // MARK: - Reconnection
@@ -522,20 +561,22 @@ public final class CastController: NSObject, CastingControlling, CastingStreamCo
     /// Google's 4.8.4 release notes: the app must NOT automatically retry
     /// when a cast fails or disconnects with GCKErrorCodeCancelled.
     static func isCancelledError(_ error: Error?) -> Bool {
-        guard let gckError = error as? GCKError else { return false }
-        return gckError.code == GCKErrorCode.cancelled.rawValue
+        guard let error else { return false }
+        // The SDK may surface the error as a GCKError or as a bridged
+        // NSError in kGCKErrorDomain; accept both shapes.
+        if let gckError = error as? GCKError {
+            return gckError.code == GCKErrorCode.cancelled.rawValue
+        }
+        let nsError = error as NSError
+        return nsError.domain == kGCKErrorDomain
+            && nsError.code == GCKErrorCode.cancelled.rawValue
     }
 
-    /// Ends a cancelled cast without any reconnect attempt: clears pending
-    /// work, stops the local server and lands in .stopped.
+    /// Ends a cancelled cast without any reconnect attempt: clears ALL state
+    /// like stop() does (minus the session teardown, which already happened)
+    /// so the cancelled stream can never be auto-loaded by a later didStart.
     private func handleCancelled() {
-        cancelReconnect()
-        cancelPendingSeek()
-        server?.stop()
-        server = nil
-        isRestoringAfterReconnect = false
-        didCaptureWasPlaying = false
-        isSubtitleActive = false
+        resetCastState()
         state = .stopped
     }
 
@@ -564,6 +605,7 @@ public final class CastController: NSObject, CastingControlling, CastingStreamCo
     private func failAfterReconnectExhausted() {
         cancelReconnect()
         cancelPendingSeek()
+        cancelLoadingTimeout()
         server?.stop()
         server = nil
         isRestoringAfterReconnect = false
@@ -573,6 +615,7 @@ public final class CastController: NSObject, CastingControlling, CastingStreamCo
     // MARK: - TV start tracking (hasStartedOnTV)
 
     private func resetTVStartTracking() {
+        cancelLoadingTimeout()
         hasStartedOnTV = false
         positivePositionMoves = 0
         lastStreamPositionSeconds = nil
@@ -588,6 +631,7 @@ public final class CastController: NSObject, CastingControlling, CastingStreamCo
             positivePositionMoves += 1
             if positivePositionMoves >= 2 && !hasStartedOnTV {
                 hasStartedOnTV = true
+                cancelLoadingTimeout()
                 // Playback is genuinely running on the TV; a future drop is a
                 // new incident and gets a fresh set of three attempts.
                 reconnectAttempts = 0
@@ -797,6 +841,7 @@ extension CastController: GCKRemoteMediaClientListener {
                     state = .loading
                 }
             case .paused:
+                cancelLoadingTimeout()
                 state = .paused
             case .buffering:
                 if !hasStartedOnTV {
