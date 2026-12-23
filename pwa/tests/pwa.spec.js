@@ -230,17 +230,41 @@ test('lokal fil via Åbn video åbner afspilleren uden fejl', async ({ page }) =
   await page.locator('#video-fil').setInputFiles(fixtureFile('ur.mp4'));
   await expect(page.getByTestId('skaerm.spiller')).toBeVisible();
   await expect(page.getByTestId('film-navn')).toContainText('ur.mp4');
+
+  // Always checked, in every WebKit build: the source must be the blob: URL
+  // the file picker created AND that blob must still be alive. The old
+  // revoke-too-early bug killed the URL before player.load(); a revoked
+  // blob: URL can no longer be fetched (TypeError: Load failed), so this
+  // catches the regression instead of silently skipping the test.
+  const sizeOnDisk = fs.statSync(fixtureFile('ur.mp4')).size;
+  const state = await page.evaluate(async () => {
+    const video = document.getElementById('video');
+    const out = { src: video.src || '', blobBytes: null, fetchError: null };
+    try {
+      const response = await fetch(video.src);
+      out.blobBytes = (await response.blob()).size;
+    } catch (error) {
+      out.fetchError = String(error);
+    }
+    return out;
+  });
+  expect(state.src.startsWith('blob:')).toBe(true);
+  expect(state.fetchError).toBeNull();
+  expect(state.blobBytes).toBe(sizeOnDisk);
+
   // Playwright's WebKit build rejects blob: media sources (error code 4,
   // NETWORK_NO_SOURCE) even for a plain <video> + createObjectURL, while
-  // real browsers play them. So assert the player opened with the right
-  // file, and only require a loaded video when it actually loads.
+  // real browsers play them. Only the readiness check is skipped there; when
+  // the video does load, the error banner must stay hidden.
   const loaded = await page.waitForFunction(
     () => document.getElementById('video').readyState >= 1,
     null,
     { timeout: 8000 },
   ).then(() => true).catch(() => false);
-  test.skip(!loaded, 'Playwright WebKit understøtter ikke blob-afspilning her (NETWORK_NO_SOURCE)');
+  test.skip(!loaded, 'Playwright WebKit understøtter ikke blob-afspilning her (NETWORK_NO_SOURCE), men blob-URL er verificeret levende');
   await expect(page.getByTestId('spiller.fejl')).toBeHidden();
+  const errorCode = await page.evaluate(() => (document.getElementById('video').error?.code ?? null));
+  expect(errorCode).toBeNull();
 });
 
 test('tom og ugyldig undertekstfil giver tydelig dansk fejlbesked', async ({ page }) => {
