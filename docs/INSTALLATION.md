@@ -98,7 +98,7 @@ Du har hentet `ios16`-filen til en iPad, der kun kan køre iOS 15. Hent `ios15`-
 
 Nogle ting kan jeg ikke teste for dig, fordi de kræver dit TV, dit netværk og dit batteri:
 
-- **Chromecast** — kun i `ios16`-udgaven. Tænd TV'et, sørg for at iPad og TV er på samme Wi-Fi, og prøv at forbinde. Vigtigt: appen skal vise "Dansk aktiv" på TV'et, og lyden skal kun komme fra TV'et, ikke fra iPad'en samtidig.
+- **Chromecast** — i begge udgaver (`ios16` bruger Google Cast SDK 4.8.6, `ios15` bruger SDK 4.8.4). Tænd TV'et, sørg for at iPad og TV er på samme Wi-Fi, og prøv at forbinde. Vigtigt: appen skal vise "Dansk aktiv" på TV'et, og lyden skal kun komme fra TV'et, ikke fra iPad'en samtidig.
 - **AirPlay** — virker i begge udgaver, hvis du har en Apple TV eller en AirPlay-venlig skærm.
 - **Billede-i-billede** — start en video, tryk hjem-knappen, og se om den lille boks dukker op.
 - **Batteri** — hvor meget strøm en lang film tager. Det kan kun måles på din egen enhed.

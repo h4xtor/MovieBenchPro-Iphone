@@ -1,8 +1,5 @@
 ﻿import Foundation
 import WebKit
-#if canImport(GoogleCast)
-import GoogleCast
-#endif
 
 // MARK: - Model
 
@@ -65,27 +62,22 @@ final class WebPlayerModel: NSObject, ObservableObject, WKScriptMessageHandler, 
         )
     }
 
-    // Casts a captured remote stream directly to the TV (HLS/DASH
-    // Content-Type when the stream's type is known). Uses the
-    // stream-capable controller from CastAvailability; if the user is not
-    // connected yet, the TV picker opens first and the stream is sent
-    // once a connection is made (see PlayerController.castStream).
-    // Only available when CastAvailability.isSupported; otherwise no-op.
+    // Casts a captured remote stream to the TV through the shared
+    // CastSessionModel (the same connection the TV picker established).
+    // Only when a receiver connection is active; the subtitle cues parsed
+    // from the captured .vtt/.srt are sent along so Danish text can be
+    // shown on the TV. The "Sender til TV…" message is set only after the
+    // connection check passes.
     func castStream(_ stream: CapturedStream, title: String) {
         guard let url = URL(string: stream.url) else { return }
         stopCapturedPlayback()
-        if !canPlayDirectly(url) {
-            controlMessage = "Formatet kan ikke afspilles direkte. Prøv en MP4-, MOV- eller HLS-strøm."
+        guard canCast(url) else {
+            controlMessage = "Formatet kan ikke castes. Prøv en MP4-, MOV- eller HLS-strøm."
             return
         }
-        guard CastAvailability.isSupported,
-              let streamController = CastAvailability.makeStreamCapable() else {
-            controlMessage = AppPlaybackError.castNotFound.message
-            return
-        }
-        guard let session = castSession, session.state != .idle || !session.devices.isEmpty else {
-            // Not connected yet: the view opens the TV picker; the stream
-            // is sent from flushPendingCast() once a connection exists.
+        guard let session = castSession, session.isConnectedOrConnecting else {
+            // Not connected: the view opens the TV picker; the stream is
+            // sent from finishPendingCast() once a connection is active.
             return
         }
         let contentType: String?
@@ -96,36 +88,62 @@ final class WebPlayerModel: NSObject, ObservableObject, WKScriptMessageHandler, 
         } else {
             contentType = nil
         }
-        streamController.loadStream(
-            url: url,
-            title: title,
-            startMs: 0,
-            cues: [],
-            shiftMs: 0,
-            contentTypeOverride: contentType
-        )
         controlMessage = "Sender til TV…"
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            let cues = await self.loadSubtitleCues(for: stream)
+            guard self.castSession?.isConnectedOrConnecting == true else { return }
+            session.loadStream(
+                url: url,
+                title: title,
+                startMs: 0,
+                cues: cues,
+                shiftMs: 0,
+                contentTypeOverride: contentType
+            )
+        }
     }
 
-    // Sends a cast that was queued while the TV picker was open.
-    func flushPendingCast() {
-        guard let stream = pendingCastStream, let title = pendingCastTitle else { return }
+    // Called when the TV picker closes: sends a queued stream only when a
+    // receiver connection is active (the user pressed "Forbind"). A
+    // cancelled picker discards the queued stream.
+    func finishPendingCast() {
+        let stream = pendingCastStream
+        let title = pendingCastTitle
         pendingCastStream = nil
         pendingCastTitle = nil
+        guard let stream, let title, castSession?.isConnectedOrConnecting == true else { return }
         castStream(stream, title: title)
     }
 
-    // Container check via Builder 4's ContainerGate (Sub/): only streams
-    // AVFoundation can open directly are handed to the native player or
-    // TV; remux/transcode/unsupported formats get a Danish message
-    // instead of a black screen. URL-less or unknown-extension streams
-    // (HLS/DASH by Content-Type) are allowed through.
-    func canPlayDirectly(_ url: URL) -> Bool {
-        let verdict = ContainerGate.verdict(for: url)
-        if verdict == .playable { return true }
-        let ext = url.pathExtension.lowercased()
-        if ext.isEmpty || ext == "m3u8" || ext == "mpd" { return true }
-        return !ContainerGate.isKnownExtension(ext)
+    // Fetches the captured subtitle file (.vtt/.srt) and parses it with the
+    // shared SubtitleParser, so the TV gets Danish cues and "Dansk aktiv"
+    // can become true. An absent or unreadable file simply yields no cues;
+    // the cast still proceeds.
+    private func loadSubtitleCues(for stream: CapturedStream) async -> [SubtitleCue] {
+        guard let value = stream.subtitleURL, let subtitleURL = URL(string: value) else { return [] }
+        do {
+            let (data, response) = try await URLSession.shared.data(from: subtitleURL)
+            if let http = response as? HTTPURLResponse, !(200...299).contains(http.statusCode) {
+                return []
+            }
+            return (try? SubtitleParser.parse(data: data)) ?? []
+        } catch {
+            return []
+        }
+    }
+
+    // Shared format checks from AppError so "Afspil i app" and "Cast" are
+    // only offered for formats the destination accepts: the local AVPlayer
+    // (PlayerController.load) versus the Cast receiver
+    // (CastController.loadStream). URL-less or manifest streams (HLS/DASH
+    // decided by Content-Type) are allowed through by both.
+    func canPlayLocally(_ url: URL) -> Bool {
+        AppPlaybackError.isLocallyPlayable(url)
+    }
+
+    func canCast(_ url: URL) -> Bool {
+        AppPlaybackError.isCastable(url)
     }
 
     // Danish subtitle search via the shared OpenSubtitles client, using

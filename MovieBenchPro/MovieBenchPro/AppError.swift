@@ -57,8 +57,14 @@ enum AppPlaybackError: Equatable {
         }
     }
 
-    // Extensions the player accepts: MP4, MOV and HLS playlists.
+    // Extensions the local AVPlayer accepts: MP4, MOV and HLS playlists.
     static let supportedExtensions: Set<String> = ["mp4", "mov", "m3u8", "m4v"]
+
+    // Extensions the Cast receiver can play directly from a captured stream
+    // URL. Matches CastController.mediaContentType(for:) plus the DASH
+    // override the web player sends: the TV handles MKV and WebM, which
+    // the local AVPlayer cannot open.
+    static let castSupportedExtensions: Set<String> = ["mp4", "m4v", "mov", "m3u8", "mpd", "mkv", "webm"]
 
     static func hasUnsupportedExtension(_ url: URL) -> Bool {
         let ext = url.pathExtension.lowercased()
@@ -66,5 +72,25 @@ enum AppPlaybackError: Equatable {
             return false
         }
         return !supportedExtensions.contains(ext)
+    }
+
+    // One shared format check for streams captured by the web player, so
+    // "Afspil i app" and "Cast" are only offered for formats the chosen
+    // destination actually accepts (PlayerController.load and
+    // CastController.loadStream respectively). URLs without an extension
+    // (HLS/DASH decided by Content-Type) are allowed through.
+
+    /// True when the local player (AVPlayer) can open the captured stream.
+    static func isLocallyPlayable(_ url: URL) -> Bool {
+        !hasUnsupportedExtension(url)
+    }
+
+    /// True when the Cast receiver can play the captured stream directly.
+    static func isCastable(_ url: URL) -> Bool {
+        let ext = url.pathExtension.lowercased()
+        if ext.isEmpty {
+            return true
+        }
+        return castSupportedExtensions.contains(ext)
     }
 }

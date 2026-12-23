@@ -65,12 +65,16 @@ struct WebPlayerView: View {
         .accessibilityIdentifier("skaerm.webspiller")
         .sheet(isPresented: $showingCastPicker) {
             if let session = model.castSession {
-                CastView(playerController: model.playerController, castModel: session)
+                CastView(
+                    playerController: model.playerController,
+                    castModel: session,
+                    onConnected: { showingCastPicker = false }
+                )
             }
         }
         .onChange(of: showingCastPicker) { presented in
             if !presented {
-                model.flushPendingCast()
+                model.finishPendingCast()
             }
         }
         .onAppear {
@@ -150,20 +154,23 @@ struct WebPlayerView: View {
 
     private func castStream(stream: CapturedStream) {
         guard let session = model.castSession else { return }
-        // Not connected yet: open the TV picker first, then send the stream.
-        if session.state == .idle && session.devices.isEmpty {
-            showingCastPicker = true
-            model.pendingCastStream = stream
-            model.pendingCastTitle = model.pageTitle.isEmpty ? request.siteName : model.pageTitle
+        let title = model.pageTitle.isEmpty ? request.siteName : model.pageTitle
+        // Already connected (connecting/loading/playing/paused/...): send now.
+        if session.isConnectedOrConnecting {
+            model.castStream(stream, title: title)
             return
         }
-        let title = model.pageTitle.isEmpty ? request.siteName : model.pageTitle
-        model.castStream(stream, title: title)
+        // Not connected yet: open the TV picker first. The stream is queued
+        // and sent from finishPendingCast() only if the picker closes with
+        // an active connection; a cancelled picker discards it.
+        model.pendingCastStream = stream
+        model.pendingCastTitle = title
+        showingCastPicker = true
     }
 
     private func playInApp(stream: CapturedStream) {
         guard let url = URL(string: stream.url) else { return }
-        guard model.canPlayDirectly(url) else {
+        guard model.canPlayLocally(url) else {
             model.controlMessage = "Formatet kan ikke afspilles direkte. Prøv en MP4-, MOV- eller HLS-strøm."
             return
         }
