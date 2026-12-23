@@ -523,7 +523,7 @@ public final class CastController: NSObject, CastingControlling, CastingStreamCo
     /// when a cast fails or disconnects with GCKErrorCodeCancelled.
     static func isCancelledError(_ error: Error?) -> Bool {
         guard let gckError = error as? GCKError else { return false }
-        return gckError.code == .cancelled
+        return gckError.code == GCKErrorCode.cancelled.rawValue
     }
 
     /// Ends a cancelled cast without any reconnect attempt: clears pending
