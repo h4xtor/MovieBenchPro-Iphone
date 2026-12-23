@@ -343,18 +343,12 @@ async function renderCatalog() {
     await catalogController.refreshRecents();
     return;
   }
-  let rows;
-  try {
-    rows = await catalog.loadCatalog();
-  } catch {
-    rows = catalog.build();
-  }
+  // loadCatalog() already falls back to EMBEDDED_ROWS offline; recents are
+  // written by renderCatalog itself (store setting 'recents'), so no extra
+  // onOpen bookkeeping is needed here.
+  const rows = await catalog.loadCatalog();
   catalogContainer = container;
-  catalogController = catalog.renderCatalog(container, rows, {
-    onOpen: (siteEntry) => {
-      store.pushRecent(siteEntry.name);
-    },
-  });
+  catalogController = catalog.renderCatalog(container, rows);
 }
 
 function bindEvents() {
