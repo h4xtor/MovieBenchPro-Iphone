@@ -58,7 +58,7 @@ jobs:
   build-and-test:
     name: Byg og test (iPhone + iPad)
     needs: fixtures
-    runs-on: macos-15
+    runs-on: macos-15-intel
     timeout-minutes: 30
 
     steps:
