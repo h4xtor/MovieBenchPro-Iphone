@@ -1,0 +1,114 @@
+name: MovieBenchPro
+options:
+  bundleIdPrefix: dk.h4xtor
+  createIntermediateGroups: true
+
+settings:
+  base:
+    MARKETING_VERSION: "1.0"
+    CURRENT_PROJECT_VERSION: "1"
+
+packages:
+  GoogleCast:
+    url: https://github.com/googlecast/google-cast-ios-sdk
+    from: 4.8.6
+
+targets:
+  MovieBenchPro:
+    type: application
+    platform: iOS
+    deploymentTarget: "16.0"
+    sources:
+      - path: MovieBenchPro
+        excludes:
+          - "Info.plist"
+      - path: Cast
+      - path: Sub
+    dependencies:
+      - package: GoogleCast
+        product: GoogleCastDynamic
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: dk.h4xtor.moviebenchpro
+        INFOPLIST_FILE: MovieBenchPro/Info.plist
+        TARGETED_DEVICE_FAMILY: "1,2"
+        SWIFT_VERSION: "5.9"
+
+  MovieBenchProLegacy:
+    type: application
+    platform: iOS
+    deploymentTarget: "15.0"
+    sources:
+      - path: MovieBenchPro
+        excludes:
+          - "Info.plist"
+      - path: Cast
+      - path: Sub
+    # Google Cast SDK 4.8.4 (dynamic XCFramework, MinimumOSVersion 15.0),
+    # fetched into Vendor/ by CI before `xcodegen generate` — the SPM
+    # manifest of 4.8.4 wrongly requires iOS 16, so the manual download
+    # from dl.google.com is used here. With the framework linked,
+    # #if canImport(GoogleCast) is true, so CastController and
+    # LocalMediaServer compile in this target too.
+    dependencies:
+      - framework: Vendor/GoogleCastSDK/GoogleCast.xcframework
+        embed: true
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: dk.h4xtor.moviebenchpro.legacy
+        INFOPLIST_FILE: MovieBenchPro/Info.plist
+        TARGETED_DEVICE_FAMILY: "1,2"
+        SWIFT_VERSION: "5.9"
+
+  MovieBenchProTests:
+    type: bundle.unit-test
+    platform: iOS
+    deploymentTarget: "16.0"
+    sources:
+      - path: ../MovieBenchProTests
+        name: MovieBenchProTests
+    dependencies:
+      - target: MovieBenchPro
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: dk.h4xtor.moviebenchpro.tests
+        TEST_HOST: "$(BUILT_PRODUCTS_DIR)/MovieBenchPro.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/MovieBenchPro"
+        BUNDLE_LOADER: "$(TEST_HOST)"
+        GENERATE_INFOPLIST_FILE: "YES"
+        SWIFT_VERSION: "5.9"
+
+  MovieBenchProUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    deploymentTarget: "16.0"
+    sources:
+      - path: ../MovieBenchProUITests
+        name: MovieBenchProUITests
+    dependencies:
+      - target: MovieBenchPro
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: dk.h4xtor.moviebenchpro.uitests
+        TEST_TARGET_NAME: MovieBenchPro
+        GENERATE_INFOPLIST_FILE: "YES"
+        SWIFT_VERSION: "5.9"
+
+schemes:
+  MovieBenchPro:
+    build:
+      targets:
+        MovieBenchPro: all
+        MovieBenchProTests: [test]
+        MovieBenchProUITests: [test]
+    test:
+      targets:
+        - MovieBenchProTests
+        - MovieBenchProUITests
+    run:
+      config: Debug
+  MovieBenchProLegacy:
+    build:
+      targets:
+        MovieBenchProLegacy: all
+    run:
+      config: Debug

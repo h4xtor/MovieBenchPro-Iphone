@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="da">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#08090F">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="MovieBenchPro">
+  <meta name="description" content="Videoafspiller til dine egne film. Dansk, privat og helt uden sporing.">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="apple-touch-icon" href="./icons/icon-180.png">
+  <link rel="icon" type="image/png" href="./icons/icon-192.png">
+  <link rel="stylesheet" href="./css/app.css">
+  <title>MovieBenchPro</title>
+</head>
+<body data-view="bibliotek">
+  <header class="topbar">
+    <button type="button" id="nav-katalog" class="ord-knap" data-testid="nav.katalog">Katalog</button>
+    <button type="button" id="nav-bibliotek" class="ord-knap" data-testid="nav.bibliotek">Bibliotek</button>
+    <span class="topbar-navn" aria-hidden="true">MovieBenchPro</span>
+    <button type="button" id="nav-indstillinger" class="ord-knap" data-testid="nav.indstillinger">Indstillinger</button>
+  </header>
+
+  <main>
+    <section id="view-katalog" class="view" aria-label="Katalog" data-testid="skaerm.katalog">
+      <div class="indhold katalog-indhold">
+        <h1>Katalog</h1>
+        <p class="undertekst">Vælg en side, så åbnes den i en ny fane. Har siden spejle, kan du vælge mellem dem.</p>
+
+        <label class="felt-label" for="katalog-soeg">Søg i kataloget</label>
+        <input id="katalog-soeg" class="katalog-soeg" type="search" autocomplete="off"
+               placeholder="Søg efter side" data-testid="katalog.soeg">
+
+        <section id="katalog-recent-sektion" class="kort" hidden>
+          <h2 id="katalog-recent-overskrift">Senest brugte</h2>
+          <div id="katalog-recent" class="katalog-recent" data-testid="katalog.recents"></div>
+        </section>
+
+        <div id="katalog-liste" class="katalog-liste" data-testid="katalog.liste"></div>
+        <p id="katalog-tom" class="tom-tekst" hidden data-testid="katalog.tom">Ingen sider matcher søgningen.</p>
+
+        <div class="kort">
+          <p class="katalog-note">
+            Browseren kan ikke hente videoen ud af siden selv — kopiér videolinket og indsæt det her.
+            På grund af Same-Origin Policy kan appen ikke læse videolinks fra en side, der vises i en
+            iframe. Åbn derfor siden i en ny fane, kopiér streamlinket derfra, og indsæt det under
+            Bibliotek for at afspille direkte i appen.
+          </p>
+          <a class="knap primær" href="#bibliotek" id="katalog-til-link" data-testid="katalog.tillink">Indsæt streamlink</a>
+        </div>
+      </div>
+    </section>
+
+    <section id="view-bibliotek" class="view" aria-label="Bibliotek" data-testid="skaerm.bibliotek">
+      <div class="indhold">
+        <h1>MovieBenchPro</h1>
+        <p class="undertekst">Dine film, på din enhed. Intet forlader telefonen.</p>
+
+        <div class="kort import-kort">
+          <label class="knap primær" for="video-fil" data-testid="bibliotek.importvideo">Åbn video</label>
+          <input id="video-fil" type="file" accept="video/*,.mp4,.mov,.m4v,.m3u8" hidden>
+
+          <form id="link-form" class="link-form">
+            <label class="felt-label" for="link-input">Videolink</label>
+            <div class="link-række">
+              <input id="link-input" type="url" inputmode="url" autocomplete="off"
+                     placeholder="Indsæt videolink (http eller https)"
+                     data-testid="bibliotek.linkfelt">
+              <button type="submit" class="knap sekundær" data-testid="bibliotek.importlink">Åbn link</button>
+            </div>
+          </form>
+          <p id="import-fejl" class="fejl-tekst" role="alert" hidden></p>
+        </div>
+
+        <p id="tom-tekst" class="tom-tekst" data-testid="bibliotek.tom">
+          Ingen film endnu. Åbn en video eller indsæt et link for at komme i gang.
+        </p>
+
+        <section class="kort liste-kort" aria-labelledby="historik-overscript">
+          <h2 id="historik-overscript">Historik</h2>
+          <ul id="historik-liste" class="film-liste" data-testid="bibliotek.historik"></ul>
+          <p id="historik-tom" class="tom-tekst" hidden>Ingen film set endnu.</p>
+        </section>
+
+        <section class="kort liste-kort" aria-labelledby="favorit-overscript">
+          <h2 id="favorit-overscript">Favoritter</h2>
+          <ul id="favorit-liste" class="film-liste" data-testid="bibliotek.favoritter"></ul>
+          <p id="favorit-tom" class="tom-tekst" hidden>
+            Ingen favoritter endnu. Tryk på stjernen i afspilleren for at gemme en film.
+          </p>
+        </section>
+      </div>
+    </section>
+
+    <section id="view-spiller" class="view" aria-label="Afspiller" data-testid="skaerm.spiller">
+      <div class="spiller-flade">
+        <video id="video" playsinline webkit-playsinline x-webkit-airplay="allow"
+               preload="metadata" disablepictureinpicture></video>
+
+        <div id="tekst-overlay" class="tekst-overlay" data-testid="spiller.tekst" aria-live="off"></div>
+
+        <div id="spiller-fejl" class="fejl-banner" role="alert" data-testid="spiller.fejl" hidden></div>
+
+        <button type="button" id="spiller-tilbage" class="flyd-knap tilbage-knap" data-testid="spiller.tilbage">
+          ← Bibliotek
+        </button>
+
+        <div class="kontroller">
+          <div class="tidslinje-række">
+            <span id="tid-nu" class="tid">00:00</span>
+            <input id="tidslinje" class="tidslinje" type="range" min="0" max="1000" value="0"
+                   aria-label="Tidslinje" data-testid="spiller.tidslinje">
+            <span id="tid-samlet" class="tid">00:00</span>
+          </div>
+
+          <div class="knap-række">
+            <button type="button" id="spil-knap" class="knap primær" data-testid="spiller.afspil">Afspil</button>
+            <button type="button" id="tilbage30" class="knap ikon-knap" data-testid="spiller.tilbage30" aria-label="−30 sekunder">−30 s</button>
+            <button type="button" id="frem30" class="knap ikon-knap" data-testid="spiller.frem30" aria-label="+30 sekunder">+30 s</button>
+            <button type="button" id="favorit-knap" class="knap ikon-knap" data-testid="spiller.favorit" aria-label="Favorit">☆</button>
+            <button type="button" id="fuldskaerm" class="knap ikon-knap" data-testid="spiller.fuldskaerm">Fuldskærm</button>
+            <button type="button" id="airplay" class="knap ikon-knap" data-testid="spiller.airplay" hidden>AirPlay</button>
+          </div>
+
+          <p class="status-række">
+            <span id="status-tekst" class="status" data-testid="spiller.status">Klar</span>
+            <span id="film-navn" class="film-navn" data-testid="film-navn"></span>
+          </p>
+
+          <div class="tekst-værktøjer">
+            <button type="button" id="tekst-til" class="knap ikon-knap" data-testid="tekst.til" aria-pressed="false">Tekst: fra</button>
+            <button type="button" id="tekst-mindre" class="knap ikon-knap" data-testid="tekst.mindre" aria-label="Mindre tekst">A−</button>
+            <button type="button" id="tekst-stoerre" class="knap ikon-knap" data-testid="tekst.stoerre" aria-label="Større tekst">A+</button>
+            <button type="button" id="tekst-tilbage" class="knap ikon-knap" data-testid="tekst.tilbage" aria-label="Tekst tilbage 0,1 sekund">−0,1 s</button>
+            <button type="button" id="tekst-frem" class="knap ikon-knap" data-testid="tekst.frem" aria-label="Tekst frem 0,1 sekund">+0,1 s</button>
+            <button type="button" id="tekst-import" class="knap ikon-knap" data-testid="tekst.import">Indlæs tekst</button>
+            <input id="tekst-fil" type="file" accept=".srt,.vtt,text/vtt,text/plain" hidden>
+            <span id="tekst-forskydning" class="forskydning" data-testid="tekst.forskydning">+0,0 s</span>
+          </div>
+          <p id="tekst-besked" class="tekst-besked" data-testid="tekst.besked">Ingen tekst indlæst</p>
+        </div>
+      </div>
+    </section>
+
+    <section id="view-indstillinger" class="view" aria-label="Indstillinger" data-testid="skaerm.indstillinger">
+      <div class="indhold">
+        <h1>Indstillinger</h1>
+
+        <div class="kort">
+          <label class="felt-label" for="standard-stoerrelse">Standardstørrelse på tekst</label>
+          <select id="standard-stoerrelse" data-testid="indstillinger.tekststoerrelse">
+            <option value="0">Lille</option>
+            <option value="1">Normal</option>
+            <option value="2">Stor</option>
+            <option value="3">Ekstra stor</option>
+          </select>
+        </div>
+
+        <div class="kort">
+          <button type="button" id="ryddata" class="knap fare" data-testid="indstillinger.ryddata">
+            Slet historik og favoritter
+          </button>
+          <p id="ryddata-besked" class="besked" role="status"></p>
+        </div>
+
+        <p class="privatliv">Alt gemmes kun på denne enhed. Ingen sporing, ingen konto, ingen overførsel.</p>
+      </div>
+    </section>
+  </main>
+
+  <script type="module" src="./js/app.js"></script>
+</body>
+</html>

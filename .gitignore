@@ -19,6 +19,9 @@ xcuserdata/
 *.xcodeproj/
 !MovieBenchPro/MovieBenchPro.xcodeproj/project.pbxproj
 
+# Hentede tredjeparts-frameworks (Google Cast SDK 4.8.4 til iOS 15-target)
+MovieBenchPro/Vendor/
+
 # Swift Package Manager
 .swiftpm/
 Package.resolved

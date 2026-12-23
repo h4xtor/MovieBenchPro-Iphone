@@ -63,7 +63,7 @@ Det kan vi ikke gøre for ham, og det skal stå sidst i rapporten som en liste, 
 3. Importere en SRT-fil med æ, ø og å og se, at teksten står rigtigt
 4. Prøve AirPlay mod sin Apple TV eller AirPlay-skærm
 5. Prøve billede-i-billede
-6. Hvis han har en iOS 16-enhed: installere `ios16`-udgaven og caste til TV'et, og se at der står "Dansk aktiv" og at lyden kun kommer fra TV'et
+6. Caste til TV'et fra begge udgaver (`ios15` med SDK 4.8.4 og `ios16` med SDK 4.8.6), og se at der står "Dansk aktiv" og at lyden kun kommer fra TV'et
 7. Se hvor meget strøm en lang film tager
 8. Åbne hjemmeside-appen i Safari og lægge den på hjemmeskærmen
 

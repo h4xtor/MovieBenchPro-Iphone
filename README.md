@@ -19,10 +19,10 @@ Dansk brugerflade, mørkt design, stående og liggende.
 
 | Fil | Kræver | Chromecast |
 |---|---|---|
-| `MovieBenchPro-ios16.ipa` | iOS 16 eller nyere | Ja |
-| `MovieBenchPro-ios15.ipa` | iOS 15 eller nyere | Nej |
+| `MovieBenchPro-ios16.ipa` | iOS 16 eller nyere | Ja (Google Cast SDK 4.8.6) |
+| `MovieBenchPro-ios15.ipa` | iOS 15 eller nyere | Ja (Google Cast SDK 4.8.4) |
 
-Chromecast-biblioteket fra Google kræver iOS 16, og derfor findes der en udgave uden til ældre enheder. Alt andet er identisk.
+Begge udgaver har Chromecast. Google Cast SDK 4.8.6 kræver iOS 16, så iOS 15-udgaven bruger den ældre, officielle SDK 4.8.4, der understøtter iOS 15. Alt andet er identisk.
 
 ## Udvikling
 
