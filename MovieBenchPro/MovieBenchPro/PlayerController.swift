@@ -635,8 +635,11 @@ final class PlayerController: ObservableObject {
         let isOn = subtitleTimeline.isEnabled
         Task {
             guard let group = try? await item.asset.loadMediaSelectionGroup(for: .legible) else { return }
-            let danish = AVMediaSelectionGroup.mediaSelectionOptions(from: group.options, with: Locale(identifier: "da"))
-            item.select(isOn ? danish.first : nil, in: group)
+            // iOS lists the track twice. The "forced only" choice would show nothing.
+            let full = AVMediaSelectionGroup.mediaSelectionOptions(
+                from: group.options, withoutMediaCharacteristics: [.containsOnlyForcedSubtitles]
+            )
+            item.select(isOn ? full.first : nil, in: group)
         }
     }
 

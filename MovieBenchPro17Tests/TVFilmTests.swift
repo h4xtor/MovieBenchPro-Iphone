@@ -67,8 +67,14 @@ final class TVFilmTests: XCTestCase {
         XCTAssertEqual(length, 60_000, accuracy: 200)
         XCTAssertEqual(Array(try boxes(in: file).prefix(2)), ["ftyp", "moov"])
 
-        let texts = try await copy.loadMediaSelectionGroup(for: .legible)
-        XCTAssertEqual(texts?.options.map(\.extendedLanguageTag), ["da"])
+        // iOS lists one text track twice: all of it, and only its forced lines.
+        let texts = try await copy.loadMediaSelectionGroup(for: .legible)?.options ?? []
+        let full = AVMediaSelectionGroup.mediaSelectionOptions(
+            from: texts, withoutMediaCharacteristics: [.containsOnlyForcedSubtitles]
+        )
+        XCTAssertEqual(full.map(\.extendedLanguageTag), ["da"], texts.map {
+            "\($0.displayName) \($0.mediaType.rawValue) kun tvungne: \($0.hasMediaCharacteristic(.containsOnlyForcedSubtitles))"
+        }.joined(separator: ", "))
 
         // Played the way the app plays it: from the phone's own server.
         let server = LocalMediaServer(fileURL: file, subtitleData: nil)
@@ -128,10 +134,14 @@ final class TVFilmTests: XCTestCase {
         var frames = 0
         var loudest = 0
         for try await input in sound.analyzerInputs {
+            XCTAssertEqual(input.bufferFormat, format)
+            // A new copy each time, so it must live for as long as its memory is read.
             let buffer = input.buffer
-            let samples = UnsafeBufferPointer(start: buffer.int16ChannelData?[0], count: Int(buffer.frameLength))
-            frames += samples.count
-            loudest = max(loudest, samples.map { abs(Int($0)) }.max() ?? 0)
+            let data = try XCTUnwrap(buffer.int16ChannelData, "Lyden kom som \(buffer.format)")
+            withExtendedLifetime(buffer) {
+                for frame in 0..<Int(buffer.frameLength) { loudest = max(loudest, abs(Int(data[0][frame]))) }
+            }
+            frames += Int(buffer.frameLength)
         }
         XCTAssertEqual(Double(frames) / 16_000, 4, accuracy: 0.1)
         XCTAssertGreaterThan(loudest, 2_000)
