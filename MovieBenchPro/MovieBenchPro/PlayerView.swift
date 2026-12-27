@@ -18,6 +18,9 @@ struct PlayerView: View {
     let request: PlayerRequest
     @StateObject private var controller: PlayerController
     @StateObject private var pipManager: PictureInPictureManager
+#if IPHONE17
+    @StateObject private var danish = DanishText()
+#endif
 
     @Environment(\.dismiss) private var dismiss
     @State private var isFullscreen = false
@@ -95,6 +98,9 @@ struct PlayerView: View {
                 controller.loadSubtitleFile(at: url)
             }
         }
+#if IPHONE17
+        .danishText(danish)
+#endif
     }
 
     private static var subtitleContentTypes: [UTType] {
@@ -503,6 +509,13 @@ struct PlayerView: View {
             .accessibilityIdentifier("spiller.soegtekst")
             .accessibilityLabel("Søg danske undertekster")
             .controlChip()
+
+#if IPHONE17
+            // Fullscreen has no room for more controls.
+            if !isFullscreen {
+                DanishTextPanel(danish: danish, controller: controller)
+            }
+#endif
         }
     }
 
@@ -538,7 +551,7 @@ struct PlayerView: View {
     }
 }
 
-private extension View {
+extension View {
     func controlChip() -> some View {
         foregroundColor(AppColors.text)
             .background(AppColors.surfaceAlt)

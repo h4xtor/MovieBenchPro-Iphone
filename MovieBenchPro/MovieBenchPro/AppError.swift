@@ -3,7 +3,7 @@ import Foundation
 // Error codes and Danish messages from section 5 of docs/ARKITEKTUR.md.
 // Cast errors arrive already translated through CastState.error(String);
 // the cast cases below are kept here so every screen uses one table.
-enum AppPlaybackError: Equatable {
+enum AppPlaybackError: Error, Equatable {
     case unsupportedFormat
     case fileUnreadable
     case networkFailed
@@ -16,6 +16,12 @@ enum AppPlaybackError: Equatable {
     case castNoSubtitle
     case localServerFailed
     case subtitleSearchFailed
+    case speechNotFound
+    case translationUnsupported
+    case subtitlesNeedFile
+    case subtitleMakingFailed
+    case noWiFi
+    case diskFull
 
     var message: String {
         switch self {
@@ -43,6 +49,18 @@ enum AppPlaybackError: Equatable {
             return "Kunne ikke dele filen med TV'et."
         case .subtitleSearchFailed:
             return "Søgningen gav intet. Kontrollér din nøgle og dit netværk."
+        case .speechNotFound:
+            return "Der blev ikke fundet tale i filmen."
+        case .translationUnsupported:
+            return "Telefonen kan ikke oversætte til dansk."
+        case .subtitlesNeedFile:
+            return "Det virker kun med MP4- og MOV-film, ikke med HLS-links."
+        case .subtitleMakingFailed:
+            return "Det lykkedes ikke. Hold appen åben, og prøv igen."
+        case .noWiFi:
+            return "Telefonen er ikke på Wi-Fi. Slå det til, og prøv igen."
+        case .diskFull:
+            return "Der er ikke plads nok på telefonen."
         }
     }
 

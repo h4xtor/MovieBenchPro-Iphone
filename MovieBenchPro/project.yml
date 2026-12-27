@@ -60,6 +60,38 @@ targets:
         TARGETED_DEVICE_FAMILY: "1,2"
         SWIFT_VERSION: "5.9"
 
+  # Own edition for iPhone 17: Danish subtitles made on the phone and sent
+  # inside the film over AirPlay. Same player, library and Cast code as above,
+  # but without the catalogue and its web player.
+  MovieBenchPro17:
+    type: application
+    platform: iOS
+    deploymentTarget: "27.0"
+    sources:
+      - path: MovieBenchPro
+        excludes:
+          - "Info.plist"
+          - "Catalog.swift"
+          - "CatalogView.swift"
+          - "Site.swift"
+          - "WebPlayerModel.swift"
+          - "WebPlayerView.swift"
+      - path: Cast
+      - path: Sub
+      - path: IPhone17
+        excludes:
+          - "Info.plist"
+    dependencies:
+      - package: GoogleCast
+        product: GoogleCastDynamic
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: dk.h4xtor.moviebenchpro.iphone17
+        INFOPLIST_FILE: IPhone17/Info.plist
+        TARGETED_DEVICE_FAMILY: "1"
+        SWIFT_VERSION: "5.9"
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) IPHONE17"
+
   MovieBenchProTests:
     type: bundle.unit-test
     platform: iOS
@@ -93,6 +125,40 @@ targets:
         GENERATE_INFOPLIST_FILE: "YES"
         SWIFT_VERSION: "5.9"
 
+  MovieBenchPro17Tests:
+    type: bundle.unit-test
+    platform: iOS
+    deploymentTarget: "27.0"
+    sources:
+      - path: ../MovieBenchPro17Tests
+        name: MovieBenchPro17Tests
+    dependencies:
+      - target: MovieBenchPro17
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: dk.h4xtor.moviebenchpro.iphone17.tests
+        TEST_HOST: "$(BUILT_PRODUCTS_DIR)/MovieBenchPro17.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/MovieBenchPro17"
+        BUNDLE_LOADER: "$(TEST_HOST)"
+        GENERATE_INFOPLIST_FILE: "YES"
+        SWIFT_VERSION: "5.9"
+
+  MovieBenchPro17UITests:
+    type: bundle.ui-testing
+    platform: iOS
+    deploymentTarget: "27.0"
+    sources:
+      - path: ../MovieBenchPro17UITests
+        name: MovieBenchPro17UITests
+      - path: ../MovieBenchProUITests/UITestSupport.swift
+    dependencies:
+      - target: MovieBenchPro17
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: dk.h4xtor.moviebenchpro.iphone17.uitests
+        TEST_TARGET_NAME: MovieBenchPro17
+        GENERATE_INFOPLIST_FILE: "YES"
+        SWIFT_VERSION: "5.9"
+
 schemes:
   MovieBenchPro:
     build:
@@ -110,5 +176,17 @@ schemes:
     build:
       targets:
         MovieBenchProLegacy: all
+    run:
+      config: Debug
+  MovieBenchPro17:
+    build:
+      targets:
+        MovieBenchPro17: all
+        MovieBenchPro17Tests: [test]
+        MovieBenchPro17UITests: [test]
+    test:
+      targets:
+        - MovieBenchPro17Tests
+        - MovieBenchPro17UITests
     run:
       config: Debug
