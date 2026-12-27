@@ -51,12 +51,19 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-  ipa:
-    name: Byg usigneret IPA (iPhone 17)
+  # Ét job i stedet for tre: GitHub har få maskiner med Xcode 27, og hvert job venter for sig.
+  mac:
+    name: Byg og test på Mac (iPhone 17)
+    needs: fixtures
     runs-on: xcode-27
-    timeout-minutes: 25
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: fixtures-iphone17
+          path: fixtures
 
       - name: Generér Xcode-projekt
         working-directory: MovieBenchPro
@@ -89,25 +96,6 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
-  test:
-    name: Unit- og klik-test på iPhone 17
-    needs: fixtures
-    runs-on: xcode-27
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/download-artifact@v4
-        with:
-          name: fixtures-iphone17
-          path: fixtures
-
-      - name: Generér Xcode-projekt
-        working-directory: MovieBenchPro
-        run: |
-          brew install xcodegen
-          xcodegen generate
-
       - name: Test
         working-directory: MovieBenchPro
         run: |
@@ -136,41 +124,9 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
-  # Læser TV-filmen med et program, der ikke er Apples: ligger teksten rigtigt i filen?
-  tekstspor:
-    name: Kontrollér tekstsporet i TV-filmen
-    needs: test
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/download-artifact@v4
-        with:
-          name: tv-film-og-skaermbilleder
-          path: film
-
-      - name: Sammenlign med teksten, der blev lagt ind
-        run: |
-          set -euo pipefail
-          command -v ffmpeg || { sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg; }
-          FILM=$(find film -name '*.mp4' | head -n 1)
-          test -n "$FILM" || { echo "::error::Ingen TV-film"; exit 1; }
-          ffprobe -v error -show_entries stream=index,codec_name,codec_tag_string,width,height,duration:stream_tags=language -of compact "$FILM"
-          ffprobe -v error -select_streams s:0 -show_entries stream=codec_tag_string:stream_tags=language -of csv=p=0 "$FILM" | grep -qx 'tx3g,dan'
-          ffmpeg -v error -i "$FILM" -map 0:s:0 ud.srt
-          sed -E 's/<[^>]*>|\{[^}]*\}//g; s/\r//' ud.srt > ud-ren.srt
-          diff fixtures/tekst.srt ud-ren.srt && echo "Alle 60 tekster og tider passer."
-
-  # Talegenkendelsen findes ikke i simulatoren, men den samme kode kører på en Mac.
-  tale:
-    name: Talegenkendelse på Mac
-    runs-on: xcode-27
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v4
-
+      # Talegenkendelsen findes ikke i simulatoren, men den samme kode kører på selve Mac'en.
       - name: Lav tale, og genkend den
+        if: ${{ !cancelled() }}
         run: |
           set -euo pipefail
           say -v Samantha -o tale.aiff "Good evening. My name is Anna. [[slnc 3000]] The train leaves in ten minutes."
@@ -199,3 +155,30 @@ jobs:
             MovieBenchPro/IPhone17/LocalSpeech.swift MovieBenchPro/IPhone17/SubtitleBuilder.swift \
             MovieBenchPro/MovieBenchPro/AppError.swift MovieBenchPro/Sub/SubtitleModels.swift
           perl -e 'alarm 300; exec @ARGV' ./tale-test/tale
+
+  # Læser TV-filmen med et program, der ikke er Apples: ligger teksten rigtigt i filen?
+  tekstspor:
+    name: Kontrollér tekstsporet i TV-filmen
+    needs: mac
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: tv-film-og-skaermbilleder
+          path: film
+
+      - name: Sammenlign med teksten, der blev lagt ind
+        run: |
+          set -euo pipefail
+          command -v ffmpeg || { sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg; }
+          FILM=$(find film -name '*.mp4' | head -n 1)
+          test -n "$FILM" || { echo "::error::Ingen TV-film"; exit 1; }
+          ffprobe -v error -show_entries stream=index,codec_name,codec_tag_string,width,height,duration:stream_tags=language -of compact "$FILM"
+          ffprobe -v error -select_streams s:0 -show_entries stream=codec_tag_string:stream_tags=language -of csv=p=0 "$FILM" | grep -x 'tx3g,dan'
+          ffmpeg -v error -i "$FILM" -map 0:s:0 ud.srt
+          sed -E 's/<[^>]*>|\{[^}]*\}//g; s/\r//' ud.srt > ud-ren.srt
+          diff fixtures/tekst.srt ud-ren.srt && echo "Alle 60 tekster og tider passer."
