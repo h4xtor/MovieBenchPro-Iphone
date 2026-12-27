@@ -12,6 +12,9 @@ En videoafspiller til egne filer og egne links. Dansk brugerflade, mørkt design
 |---|---|---|---|
 | `MovieBenchPro` | iOS 16.0 | Ja (SDK 4.8.6 via SPM) | `MovieBenchPro-ios16.ipa` |
 | `MovieBenchProLegacy` | iOS 15.0 | Ja (SDK 4.8.4, XCFramework) | `MovieBenchPro-ios15.ipa` |
+| `MovieBenchPro17` | iOS 27.0, kun iPhone | Ja (SDK 4.8.6 via SPM) | `MovieBenchPro-iphone17.ipa` |
+
+`MovieBenchPro17` er beskrevet i afsnit 12. Resten af dette afsnit handler om de to første.
 
 Begge targets bygges af **samme kildekode** og har Chromecast. Forskellen er kun SDK-udgaven: iOS 16-targetet bruger Google Cast SDK 4.8.6 via Swift Package Manager, mens iOS 15-targetet linker det manuelle XCFramework 4.8.4 (MinimumOSVersion 15.0), fordi 4.8.6 kræver iOS 16. Al Cast-kode ligger bag `#if canImport(GoogleCast)`, så den samme kode virker i begge targets uden at der findes to kopier af noget andet.
 
@@ -191,6 +194,14 @@ I begge targets returnerer `make()` den rigtige controller og `isSupported` er `
 | `castNoSubtitle` | TV'et kunne ikke vise tekstsporet. |
 | `localServerFailed` | Kunne ikke dele filen med TV'et. |
 | `subtitleSearchFailed` | Søgningen gav intet. Kontrollér din nøgle og dit netværk. |
+| `speechNotFound` | Der blev ikke fundet tale i filmen. |
+| `translationUnsupported` | Telefonen kan ikke oversætte til dansk. |
+| `subtitlesNeedFile` | Det virker kun med MP4- og MOV-film, ikke med HLS-links. |
+| `subtitleMakingFailed` | Det lykkedes ikke. Hold appen åben, og prøv igen. |
+| `noWiFi` | Telefonen er ikke på Wi-Fi. Slå det til, og prøv igen. |
+| `diskFull` | Der er ikke plads nok på telefonen. |
+
+De seks sidste bruges kun i `MovieBenchPro17`.
 
 Ingen fejl må ende som en sort skærm uden tekst.
 
@@ -306,6 +317,11 @@ Builder 1 sætter `.accessibilityIdentifier` på hvert element herunder. Builder
 | `tekst.frem` | Skub teksten frem (+0,1 s) |
 | `tekst.tilbage` | Skub teksten tilbage (−0,1 s) |
 | `tekst.forskydning` | Viser forskydningen, fx "+0,3 s" |
+| `tekst.sprog` | Sprog i filmen (kun `MovieBenchPro17`, som de næste) |
+| `tekst.lavdansk` | Lav danske undertekster |
+| `tekst.airplay` | Gør klar til AirPlay med tekst |
+| `tekst.stop` | Stop arbejdet |
+| `tekst.danskstatus` | Hvor langt arbejdet er, eller hvad der gik galt |
 
 **Cast**
 
@@ -338,3 +354,24 @@ Builder 1 sætter `.accessibilityIdentifier` på hvert element herunder. Builder
 | `ci` | Orkestrator | `.github/` |
 
 Ingen redigerer filer uden for sin egen mappe uden at spørge. Ingen godkender sit eget arbejde. Reviewer læser alt og skriver ingen produktionskode.
+
+## 12. iPhone 17-udgaven — `MovieBenchPro17`
+
+Udgaven bruger den samme afspiller, det samme bibliotek og den samme Cast-kode som de andre. Det nye ligger i `MovieBenchPro/IPhone17/`, og flaget `IPHONE17` vælger det til i `RootView` og `PlayerView`. `Catalog`, `Site`, `CatalogView` og `WebPlayer*` er ikke med.
+
+| Fil | Opgave |
+|---|---|
+| `LocalSpeech.swift` | Filmens lyd bliver til ord med tider (`SpeechAnalyzer`) |
+| `SubtitleBuilder.swift` | Ord bliver til sætninger og læselige tekster på højst to linjer |
+| `TVFilm.swift` | Teksten lægges ind i en kopi af filmen |
+| `DanishText.swift` | Styrer det hele: sprog, oversættelse, kopi, deling og fejl |
+| `DanishTextPanel.swift` | Knapperne under afspilleren |
+
+Regler:
+
+- **Alt sker på telefonen.** Lyd og tekst sendes ikke ud. iOS henter selv sprogpakkerne første gang.
+- **Hver sætning oversættes for sig** og beholder sin egen tid.
+- **AirPlay kræver tekst i filen.** TV'et henter selv filmen, så tekst, som telefonen tegner oven på billedet, kommer ikke med. Kopien får derfor et `tx3g`-spor med sproget `dan`. Sporet har ingen huller: når ingen taler, ligger der en tom tekst.
+- **Målet er Apple TV 3.** Kan den ikke spille filmen (HEVC, over 1080p, H.264 over level 4.1 eller anden lyd end AAC), bliver kopien omkodet til H.264 i 1080p. Ellers kopieres billede og lyd uændret.
+- **`currentURL` peger altid på den oprindelige film**, også når kopien spiller. Chromecast og biblioteket bruger derfor stadig originalen.
+- Kopien slettes, når afspilleren lukkes.
