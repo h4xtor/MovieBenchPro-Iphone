@@ -124,6 +124,19 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
+      # xcbeautify skjuler årsagen til et nedbrud.
+      - name: Vis nedbrud
+        if: failure()
+        run: |
+          find artifacts/iphone17 -name '*.ips' | while read -r log; do python3 - "$log" <<'PY'
+          import json, sys
+          log = json.loads(open(sys.argv[1]).read().split("\n", 1)[1])
+          print(log.get("exception"), log.get("asi"), log.get("termination"))
+          for frame in log["threads"][log["faultingThread"]]["frames"][:25]:
+              print(log["usedImages"][frame["imageIndex"]].get("name"), frame.get("symbol"), frame.get("sourceFile"), frame.get("sourceLine"))
+          PY
+          done
+
       # Talegenkendelsen findes ikke i simulatoren, men den samme kode kører på selve Mac'en.
       - name: Lav tale, og genkend den
         if: ${{ !cancelled() }}
@@ -136,14 +149,20 @@ jobs:
           import Speech
           import Translation
 
+          setbuf(stdout, nil) // Ellers forsvinder udskriften ved et nedbrud.
           let danish = Locale.Language(identifier: "da")
           for source in ["en", "de", "fr", "es", "sv", "ja", "ko"] {
               print(source, "til dansk:", await LanguageAvailability().status(from: Locale.Language(identifier: source), to: danish))
           }
-          print("Kan bruges:", SpeechTranscriber.isAvailable, await SpeechTranscriber.supportedLocales.map(\.identifier).sorted())
+          print("Tale:", SpeechTranscriber.isAvailable, await SpeechTranscriber.supportedLocales.map(\.identifier).sorted())
+          print("Diktering:", await DictationTranscriber.supportedLocales.map(\.identifier).sorted())
+          guard let english = await SpeechTranscriber.supportedLocale(equivalentTo: Locale(identifier: "en_US")) else {
+              print("::warning::Talegenkendelsen er IKKE testet: GitHubs Mac har den ikke.")
+              exit(0)
+          }
           let film = AVURLAsset(url: URL(fileURLWithPath: "tale.aiff"))
           var words: [SpokenWord] = []
-          for try await part in LocalSpeech.words(in: film, locale: Locale(identifier: "en-US")) { words += part }
+          for try await part in LocalSpeech.words(in: film, locale: english) { words += part }
           let found = SubtitleBuilder.split(words)
           let cues = SubtitleBuilder.cues(from: found.sentences + SubtitleBuilder.sentence(found.rest))
           for cue in cues { print(cue.startMs, cue.endMs, cue.text) }
