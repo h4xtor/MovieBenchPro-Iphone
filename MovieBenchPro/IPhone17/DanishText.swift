@@ -117,7 +117,8 @@ final class DanishText: ObservableObject {
             ? nil
             : TranslationSession(installedSource: spoken.language, target: Self.danish)
         // The new text fits the sound exactly, so an old shift would only move it wrong.
-        controller.shiftSubtitles(byMs: -controller.subtitleTimeline.shiftMs)
+        // It stays in the library until the new text is saved, in case the user stops.
+        controller.subtitleTimeline.shiftMs = 0
         show([], in: controller)
         let progress = report("Laver danske undertekster…")
 
@@ -174,6 +175,7 @@ final class DanishText: ObservableObject {
         let file = texts.appendingPathComponent((controller.entryID ?? UUID()).uuidString + ".vtt")
         try Data(SubtitleParser.toWebVTT(cues, shiftMs: 0).utf8).write(to: file, options: .atomic)
         controller.loadSubtitleFile(at: file)
+        controller.shiftSubtitles(byMs: 0)
     }
 
     // MARK: - AirPlay
