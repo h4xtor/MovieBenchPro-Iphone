@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 // Root screen: Cinejoy browser first, then library and settings.
 // Launch arguments the UI tests use:
@@ -9,6 +10,8 @@ struct RootView: View {
     @StateObject private var library = LibraryStore()
     @AppStorage(SettingsKeys.standardSubtitleSize) private var standardSize: Int = 1
 
+    // 0 = Cinejoy, 1 = Bibliotek, 2 = Indstillinger.
+    @State private var selectedTab = 0
     @State private var playerRequest: PlayerRequest?
     @State private var browserRequest = WebPlayerRequest(
         siteName: Catalog.defaultSiteName,
@@ -18,8 +21,12 @@ struct RootView: View {
     @State private var importMode: ImportMode = .video
     @State private var didHandleLaunchArguments = false
 
+    init() {
+        Self.configureBars()
+    }
+
     var body: some View {
-        TabView {
+        TabView(selection: $selectedTab) {
             WebPlayerView(
                 request: browserRequest,
                 library: library,
@@ -48,13 +55,13 @@ struct RootView: View {
                 }
             )
             .tabItem {
-                Label("Bibliotek", systemImage: "play.rectangle")
+                Label("Bibliotek", systemImage: "square.stack.fill")
             }
             .tag(1)
 
             SettingsView(library: library)
                 .tabItem {
-                    Label("Indstillinger", systemImage: "gearshape")
+                    Label("Indstillinger", systemImage: "gearshape.fill")
                 }
                 .tag(2)
         }
@@ -116,6 +123,15 @@ struct RootView: View {
             library.reset()
         }
 
+        // UI tests drive the app through launch arguments and expect to land
+        // on the library (or straight in the player), never on the browser tab.
+        let isUITest = arguments.contains("-uiTestNulstil")
+            || arguments.contains("-uiTestVideoSti")
+            || arguments.contains("-uiTestFremtvingFejl")
+        if isUITest {
+            selectedTab = 1
+        }
+
         if let index = arguments.firstIndex(of: "-uiTestVideoSti"),
            index + 1 < arguments.count {
             let rawPath = arguments[index + 1]
@@ -153,5 +169,33 @@ struct RootView: View {
                 subtitleURL: nil
             )
         }
+    }
+
+    /// Dark, slightly lifted tab bar and transparent navigation bars so the
+    /// glow background shows through on every screen.
+    private static func configureBars() {
+        let tab = UITabBarAppearance()
+        tab.configureWithOpaqueBackground()
+        tab.backgroundColor = UIColor(red: 0.055, green: 0.063, blue: 0.118, alpha: 1)
+        tab.shadowColor = UIColor.white.withAlphaComponent(0.08)
+
+        let item = tab.stackedLayoutAppearance
+        item.normal.iconColor = UIColor(red: 0.486, green: 0.518, blue: 0.659, alpha: 1)
+        item.normal.titleTextAttributes = [.foregroundColor: UIColor(red: 0.486, green: 0.518, blue: 0.659, alpha: 1)]
+        item.selected.iconColor = UIColor(red: 0.757, green: 0.357, blue: 1.0, alpha: 1)
+        item.selected.titleTextAttributes = [.foregroundColor: UIColor(red: 0.757, green: 0.357, blue: 1.0, alpha: 1)]
+
+        UITabBar.appearance().standardAppearance = tab
+        if #available(iOS 15.0, *) {
+            UITabBar.appearance().scrollEdgeAppearance = tab
+        }
+
+        let nav = UINavigationBarAppearance()
+        nav.configureWithTransparentBackground()
+        nav.titleTextAttributes = [.foregroundColor: UIColor.white]
+        nav.largeTitleTextAttributes = [.foregroundColor: UIColor.white]
+        UINavigationBar.appearance().standardAppearance = nav
+        UINavigationBar.appearance().compactAppearance = nav
+        UINavigationBar.appearance().scrollEdgeAppearance = nav
     }
 }

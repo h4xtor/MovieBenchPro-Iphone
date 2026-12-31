@@ -16,50 +16,43 @@ struct CatalogView: View {
 
     var body: some View {
         NavigationView {
-            VStack(spacing: 0) {
-                TextField("Søg efter side", text: $query)
-                    .accessibilityIdentifier("katalog.soeg")
-                    .keyboardType(.default)
-                    .autocapitalization(.none)
-                    .disableAutocorrection(true)
-                    .padding(12)
-                    .background(AppColors.surface)
-                    .foregroundColor(AppColors.text)
-                    .cornerRadius(12)
-                    .padding(16)
+            ZStack {
+                AppBackground()
+                VStack(spacing: 0) {
+                    header
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 20) {
+                            recentsSection
 
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 20) {
-                        recentsSection
+                            ForEach(filteredSections, id: \.header) { section in
+                                VStack(alignment: .leading, spacing: 10) {
+                                    sectionHeader(section.header)
 
-                        ForEach(filteredSections, id: \.header) { section in
-                            VStack(alignment: .leading, spacing: 10) {
-                                Text(section.header)
-                                    .font(.caption)
-                                    .fontWeight(.bold)
-                                    .foregroundColor(AppColors.textDim)
-                                    .accessibilityIdentifier("katalog.sektion")
-
-                                LazyVGrid(columns: gridColumns, spacing: 12) {
-                                    ForEach(section.sites) { site in
-                                        siteCard(site)
+                                    LazyVGrid(columns: gridColumns, spacing: 12) {
+                                        ForEach(section.sites) { site in
+                                            siteCard(site)
+                                        }
                                     }
                                 }
                             }
-                        }
 
-                        if filteredSections.isEmpty {
-                            Text("Ingen sider matcher søgningen.")
-                                .foregroundColor(AppColors.textDim)
-                                .accessibilityIdentifier("katalog.tom")
+                            if filteredSections.isEmpty {
+                                Text("Ingen sider matcher søgningen.")
+                                    .font(AppFonts.body(14))
+                                    .foregroundColor(AppColors.textDim)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .padding(16)
+                                    .appCard(radius: 16)
+                                    .accessibilityIdentifier("katalog.tom")
+                            }
                         }
+                        .padding(.horizontal, 16)
+                        .padding(.top, 6)
+                        .padding(.bottom, 28)
                     }
-                    .padding(.horizontal, 16)
-                    .padding(.bottom, 24)
                 }
             }
-            .background(AppColors.background)
-            .navigationTitle("Katalog")
+            .navigationBarHidden(true)
         }
         .accessibilityIdentifier("skaerm.katalog")
         .background(
@@ -76,6 +69,73 @@ struct CatalogView: View {
             )
         }
     }
+
+    // MARK: - Header
+
+    private var header: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 10) {
+                Image(systemName: "square.grid.2x2.fill")
+                    .font(.system(size: 20, weight: .bold))
+                    .foregroundColor(AppColors.accentAlt)
+                Text("Katalog")
+                    .font(AppFonts.title(30))
+                    .foregroundColor(AppColors.text)
+                Spacer(minLength: 0)
+                PillBadge(text: "\(catalog.sites.count) sider", tint: AppColors.mint)
+            }
+            HStack(spacing: 8) {
+                Image(systemName: "magnifyingglass")
+                    .foregroundColor(AppColors.textFaint)
+                TextField("Søg efter side", text: $query)
+                    .accessibilityIdentifier("katalog.soeg")
+                    .keyboardType(.default)
+                    .autocapitalization(.none)
+                    .disableAutocorrection(true)
+                    .font(AppFonts.body(15))
+                    .foregroundColor(AppColors.text)
+                    .textFieldStyle(PlainTextFieldStyle())
+                if !query.isEmpty {
+                    Button {
+                        query = ""
+                    } label: {
+                        Image(systemName: "xmark.circle.fill")
+                            .foregroundColor(AppColors.textFaint)
+                    }
+                    .accessibilityLabel("Ryd søgning")
+                }
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 11)
+            .background(
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .fill(AppColors.surface)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .strokeBorder(AppColors.hairlineStrong, lineWidth: 1)
+            )
+        }
+        .padding(.horizontal, 16)
+        .padding(.top, 10)
+        .padding(.bottom, 8)
+    }
+
+    private func sectionHeader(_ text: String) -> some View {
+        HStack(spacing: 8) {
+            Capsule()
+                .fill(AppColors.accentGradient)
+                .frame(width: 4, height: 14)
+            Text(text.uppercased())
+                .font(AppFonts.caption(12))
+                .tracking(1.4)
+                .foregroundColor(AppColors.textFaint)
+                .accessibilityIdentifier("katalog.sektion")
+            Spacer(minLength: 0)
+        }
+    }
+
+    // MARK: - Layout
 
     private var gridColumns: [GridItem] {
         let count: Int
@@ -130,62 +190,89 @@ struct CatalogView: View {
         return hay.contains(query)
     }
 
+    // MARK: - Recents
+
     @ViewBuilder
     private var recentsSection: some View {
         let byName = Dictionary(uniqueKeysWithValues: catalog.sites.map { ($0.name, $0) })
         let recents = library.recentSiteNames().compactMap { byName[$0] }
         if !recents.isEmpty {
-            VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: 10) {
                 Text("Senest brugte")
-                    .font(.headline)
+                    .font(AppFonts.heading(17))
                     .foregroundColor(AppColors.text)
                     .accessibilityIdentifier("katalog.recent.titel")
 
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 8) {
                         ForEach(recents) { site in
-                            Button(site.name) {
+                            Button {
                                 open(site, url: site.url)
+                            } label: {
+                                HStack(spacing: 6) {
+                                    Image(systemName: "clock.arrow.circlepath")
+                                        .font(.system(size: 12, weight: .semibold))
+                                        .foregroundColor(AppColors.accentAlt)
+                                    Text(site.name)
+                                        .font(AppFonts.body(14))
+                                        .foregroundColor(AppColors.text)
+                                }
+                                .padding(.horizontal, 14)
+                                .frame(minHeight: 40)
+                                .glassChip(radius: 20)
                             }
                             .accessibilityIdentifier("katalog.recents")
-                            .foregroundColor(AppColors.text)
-                            .padding(.horizontal, 14)
-                            .frame(minHeight: 44)
-                            .background(AppColors.surfaceAlt)
-                            .cornerRadius(22)
                         }
                     }
+                    .padding(.vertical, 2)
                 }
             }
         }
     }
 
+    // MARK: - Site card
+
     private func siteCard(_ site: Site) -> some View {
         Button {
             open(site, url: site.url)
         } label: {
-            VStack(alignment: .leading, spacing: 4) {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(alignment: .top) {
+                    ZStack {
+                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                            .fill(AppColors.posterGradient(seed: seed(for: site.name)))
+                            .frame(width: 38, height: 38)
+                        Text(initials(for: site.name))
+                            .font(AppFonts.heading(15))
+                            .foregroundColor(.white)
+                    }
+                    Spacer(minLength: 4)
+                    if !site.mirrors.isEmpty {
+                        PillBadge(
+                            text: "\(site.mirrors.count) spejl\(site.mirrors.count == 1 ? "" : "e")",
+                            systemImage: "arrow.triangle.2.circlepath",
+                            tint: AppColors.accentAlt
+                        )
+                    }
+                }
                 Text(site.name)
-                    .font(.headline)
+                    .font(AppFonts.heading(16))
                     .foregroundColor(AppColors.text)
                     .lineLimit(2)
+                    .multilineTextAlignment(.leading)
                 if !site.note.isEmpty {
                     Text(site.note)
-                        .font(.caption)
+                        .font(AppFonts.caption(12))
                         .foregroundColor(AppColors.textDim)
                         .lineLimit(2)
-                }
-                if !site.mirrors.isEmpty {
-                    Text("\(site.mirrors.count) spejl\(site.mirrors.count == 1 ? "" : "e")")
-                        .font(.caption2)
-                        .foregroundColor(AppColors.accent)
+                        .multilineTextAlignment(.leading)
                 }
             }
-            .frame(maxWidth: .infinity, minHeight: 84, alignment: .leading)
+            .frame(maxWidth: .infinity, minHeight: 108, alignment: .topLeading)
             .padding(12)
-            .background(AppColors.surface)
-            .cornerRadius(14)
+            .appCard(radius: 16)
         }
+        .buttonStyle(PlainButtonStyle())
         .accessibilityIdentifier("katalog.side")
         .accessibilityLabel(site.name)
         .onLongPressGesture {
@@ -193,6 +280,23 @@ struct CatalogView: View {
                 mirrorSite = site
             }
         }
+    }
+
+    private func initials(for name: String) -> String {
+        let letters = name.split(whereSeparator: { !$0.isLetter && !$0.isNumber })
+            .prefix(2)
+            .compactMap { $0.first }
+            .map(String.init)
+            .joined()
+        return letters.isEmpty ? "M" : letters.uppercased()
+    }
+
+    private func seed(for name: String) -> Int {
+        var value = 0
+        for scalar in name.unicodeScalars {
+            value = (value &* 31 &+ Int(scalar.value)) & 0x7FFF_FFFF
+        }
+        return value
     }
 
     private func mirrorButtons(for site: Site) -> [ActionSheet.Button] {
