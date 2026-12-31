@@ -218,7 +218,7 @@ struct WebPlayerView: View {
     private var bottomBar: some View {
         HStack(spacing: 0) {
             navButton(
-                model.canGoBack ? "chevron.left" : "chevron.left",
+                "chevron.left",
                 label: "Tilbage",
                 identifier: "browser.tilbage",
                 enabled: model.canGoBack
