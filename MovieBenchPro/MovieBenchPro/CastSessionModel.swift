@@ -138,6 +138,14 @@ final class CastSessionModel: ObservableObject {
         refresh()
     }
 
+    func updateSubtitleCues(_ cues: [SubtitleCue], shiftMs: Int) {
+        #if canImport(GoogleCast)
+        if let castController = controller as? CastController {
+            castController.updateSubtitleCues(cues, shiftMs: shiftMs)
+        }
+        #endif
+    }
+
     func stop() {
         controller.stop()
         refresh()

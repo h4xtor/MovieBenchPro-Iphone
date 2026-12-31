@@ -282,16 +282,8 @@ final class WebPlayerModel: NSObject, ObservableObject, WKScriptMessageHandler, 
     // can become true. An absent or unreadable file simply yields no cues;
     // the cast still proceeds.
     private func loadSubtitleCues(for stream: CapturedStream) async -> [SubtitleCue] {
-        guard let value = stream.subtitleURL, let subtitleURL = URL(string: value) else { return [] }
-        do {
-            let (data, response) = try await URLSession.shared.data(from: subtitleURL)
-            if let http = response as? HTTPURLResponse, !(200...299).contains(http.statusCode) {
-                return []
-            }
-            return (try? SubtitleParser.parse(data: data)) ?? []
-        } catch {
-            return []
-        }
+        guard let value = stream.subtitleURL, !value.isEmpty else { return [] }
+        return await SubtitleResolver.fetchCues(href: value, relativeTo: webView.url)
     }
 
     // Shared format checks from AppError so "Afspil i app" and "Cast" are
