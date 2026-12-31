@@ -134,7 +134,7 @@ final class LocalMediaServer {
     // MARK: - Server state
 
     private let fileURL: URL?
-    private let subtitleData: Data?
+    private var subtitleData: Data?
     /// Random per-server token embedded in both published paths. A new server
     /// instance is created for every cast session, so the token rotates with
     /// each session and other devices on the same Wi-Fi cannot guess the URL.
@@ -318,6 +318,14 @@ final class LocalMediaServer {
             headers[key] = value
         }
 
+        // The Cast receiver fetches the WebVTT track from its own origin;
+        // preflight OPTIONS + permissive CORS headers on every response are
+        // required or the receiver rejects the subtitle track.
+        if method == "OPTIONS" {
+            finish(connection: connection, id: id, statusLine: "HTTP/1.1 204 No Content")
+            return
+        }
+
         guard method == "GET" || method == "HEAD" else {
             finish(connection: connection, id: id, statusLine: "HTTP/1.1 405 Method Not Allowed")
             return
@@ -327,7 +335,7 @@ final class LocalMediaServer {
         if path == mediaPath {
             serveMedia(on: connection, id: id, rangeHeader: headers["range"], isHead: isHead)
         } else if path == subtitlePath {
-            serveSubtitles(on: connection, id: id, isHead: isHead)
+            serveSubtitles(on: connection, id: id, rangeHeader: headers["range"], isHead: isHead)
         } else {
             finish(connection: connection, id: id, statusLine: "HTTP/1.1 404 Not Found")
         }
@@ -431,27 +439,61 @@ final class LocalMediaServer {
         sendNextChunk()
     }
 
-    private func serveSubtitles(on connection: NWConnection, id: UUID, isHead: Bool) {
+    private func serveSubtitles(on connection: NWConnection, id: UUID, rangeHeader: String?, isHead: Bool) {
         guard let subtitleData else {
             finish(connection: connection, id: id, statusLine: "HTTP/1.1 404 Not Found")
             return
         }
+        let total = Int64(subtitleData.count)
+        let resolved = Self.resolveRange(headerValue: rangeHeader, totalSize: total)
+
+        if resolved.isUnsatisfiable {
+            let header = httpHeader(
+                statusLine: "HTTP/1.1 416 Range Not Satisfiable",
+                contentType: Self.mediaContentType(forPathExtension: "vtt"),
+                contentLength: 0,
+                contentRange: "bytes */\(total)",
+                includeAcceptRanges: true
+            )
+            send(header, on: connection) { [weak self] in
+                self?.close(connection, id: id)
+            }
+            return
+        }
+
+        let contentRange = resolved.isPartial
+            ? "bytes \(resolved.start)-\(resolved.end)/\(total)"
+            : nil
         let header = httpHeader(
-            statusLine: "HTTP/1.1 200 OK",
+            statusLine: resolved.isPartial ? "HTTP/1.1 206 Partial Content" : "HTTP/1.1 200 OK",
             contentType: Self.mediaContentType(forPathExtension: "vtt"),
-            contentLength: Int64(subtitleData.count),
-            contentRange: nil,
+            contentLength: resolved.contentLength,
+            contentRange: contentRange,
             includeAcceptRanges: true
         )
         send(header, on: connection) { [weak self] in
             guard let self else { return }
-            if isHead {
+            if isHead || resolved.contentLength <= 0 {
                 self.close(connection, id: id)
-            } else {
-                self.send(subtitleData, on: connection) { [weak self] in
-                    self?.close(connection, id: id)
-                }
+                return
             }
+            let start = Int(resolved.start)
+            let end = Int(resolved.end)
+            let slice = subtitleData.subdata(in: start..<min(end + 1, subtitleData.count))
+            self.send(slice, on: connection) { [weak self] in
+                self?.close(connection, id: id)
+            }
+        }
+    }
+
+    /// Replaces the served WebVTT payload after a late subtitle resolution
+    /// (cues arriving after the first load). Safe to call from any thread;
+    /// in-flight responses keep their captured Data value.
+    func updateSubtitleData(_ data: Data?) {
+        // Synchronous barrier so subtitleURL/path reads on the main thread
+        // see the new payload immediately.
+        queue.sync {
+            subtitleData = data
         }
     }
 
@@ -465,6 +507,11 @@ final class LocalMediaServer {
         var lines = [statusLine, "Content-Type: \(contentType)", "Content-Length: \(contentLength)"]
         if includeAcceptRanges { lines.append("Accept-Ranges: bytes") }
         if let contentRange { lines.append("Content-Range: \(contentRange)") }
+        lines.append("Access-Control-Allow-Origin: *")
+        lines.append("Access-Control-Allow-Methods: GET, HEAD, OPTIONS")
+        lines.append("Access-Control-Allow-Headers: Range, Content-Type, Origin, Accept")
+        lines.append("Access-Control-Expose-Headers: Accept-Ranges, Content-Range, Content-Length")
+        lines.append("Access-Control-Max-Age: 3600")
         lines.append("Connection: close")
         lines.append("Cache-Control: no-store")
         return Data((lines.joined(separator: "\r\n") + "\r\n\r\n").utf8)

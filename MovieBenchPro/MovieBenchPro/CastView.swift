@@ -5,7 +5,7 @@ import SwiftUI
 // so the Cast button exists in both editions. "Forbind" connects to the
 // chosen device even when no local item is loaded (web player flow).
 struct CastView: View {
-    let playerController: PlayerController
+    @ObservedObject var playerController: PlayerController
     @ObservedObject var castModel: CastSessionModel
     // Called right after "Forbind" has started the connection. The web
     // player uses it to close the picker so the queued stream is sent.
@@ -36,6 +36,11 @@ struct CastView: View {
             castModel.startDiscovery()
         }
         .onDisappear {
+            // If the picker is dismissed while Danish cues are still being
+            // prepared, discard the late result instead of connecting later.
+            if playerController.subtitlePreparationMessage != nil {
+                playerController.cancelCastPreparation()
+            }
             castModel.stopDiscovery()
         }
     }
@@ -50,6 +55,18 @@ struct CastView: View {
             Text("Dansk aktiv")
                 .foregroundColor(AppColors.accent)
                 .accessibilityIdentifier("cast.dansk")
+        }
+
+        if let preparation = playerController.subtitlePreparationMessage {
+            HStack(spacing: 10) {
+                ProgressView()
+                    .progressViewStyle(CircularProgressViewStyle(tint: AppColors.accent))
+                Text(preparation)
+                    .font(.footnote)
+                    .foregroundColor(AppColors.textDim)
+            }
+            .accessibilityElement(children: .combine)
+            .accessibilityLabel(preparation)
         }
 
         if model.devices.isEmpty {
@@ -88,7 +105,7 @@ struct CastView: View {
             }
         }
         .accessibilityIdentifier("cast.forbind")
-        .disabled(model.devices.isEmpty)
+        .disabled(model.devices.isEmpty || playerController.subtitlePreparationMessage != nil)
         .frame(maxWidth: .infinity, minHeight: 44)
         .background(AppColors.accentGradient)
         .foregroundColor(AppColors.text)

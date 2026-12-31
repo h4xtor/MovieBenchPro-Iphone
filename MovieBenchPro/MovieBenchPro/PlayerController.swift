@@ -65,6 +65,8 @@ final class PlayerController: ObservableObject {
     @Published private(set) var currentTimeMs: Int = 0
     @Published private(set) var durationMs: Int = 0
     @Published private(set) var subtitleErrorMessage: String?
+    /// Shown in the TV picker while Danish cues are being looked up/translated.
+    @Published private(set) var subtitlePreparationMessage: String?
     @Published private(set) var activeSubtitleText: String?
     @Published var subtitleTimeline: SubtitleTimeline
 
@@ -92,6 +94,9 @@ final class PlayerController: ObservableObject {
     private var playbackStopped = false
     private var castSessionActive = false
     private var castCancellable: AnyCancellable?
+    /// Bumps on every new cast preparation and on cancel/stop so a late
+    /// subtitle resolution can never connect a cast the user walked away from.
+    private var castPrepGeneration: UInt64 = 0
 
     var isPlaying: Bool {
         state == .playing
@@ -654,6 +659,10 @@ final class PlayerController: ObservableObject {
         state = .connecting
     }
 
+    // Danish text is prepared BEFORE connecting/loading: the resolver tries
+    // existing cues, Danish from OpenSubtitles, then English translated on
+    // the device. The picker shows "Forbereder dansk tekst…" while this runs;
+    // a failed lookup never blocks the video or fabricates "Dansk aktiv".
     func startCasting(to device: CastDevice) {
         guard let castModel else { return }
         // Nothing loaded locally (web player): connect to the TV only, the
@@ -662,21 +671,49 @@ final class PlayerController: ObservableObject {
             connectOnly(to: device)
             return
         }
-        savePositionNow()
-        player.pause()
-        castSessionActive = true
-        castModel.connect(to: device)
-        castModel.load(
-            url: url,
-            title: currentTitle,
-            startMs: currentTimeMs,
-            cues: subtitleTimeline.cues,
-            shiftMs: subtitleTimeline.shiftMs
-        )
-        state = .connecting
+        castPrepGeneration &+= 1
+        let mine = castPrepGeneration
+        subtitlePreparationMessage = "Forbereder dansk tekst…"
+        state = .loading
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            let resolution = await SubtitleResolver.resolveDanishCues(
+                for: self.currentTitle,
+                currentCues: self.subtitleTimeline.cues
+            )
+            guard mine == self.castPrepGeneration else { return }
+            self.subtitlePreparationMessage = nil
+            if !resolution.cues.isEmpty && resolution.origin != .existing {
+                var timeline = self.subtitleTimeline
+                timeline.cues = resolution.cues
+                self.subtitleTimeline = timeline
+                self.updateActiveSubtitle()
+            }
+            self.savePositionNow()
+            self.player.pause()
+            self.castSessionActive = true
+            castModel.connect(to: device)
+            castModel.load(
+                url: url,
+                title: self.currentTitle,
+                startMs: self.currentTimeMs,
+                cues: self.subtitleTimeline.cues,
+                shiftMs: self.subtitleTimeline.shiftMs
+            )
+            self.state = .connecting
+        }
+    }
+
+    /// Cancels an in-flight subtitle preparation (picker dismissed before
+    /// connect). The generation bump makes the late resolver result a no-op.
+    func cancelCastPreparation() {
+        castPrepGeneration &+= 1
+        subtitlePreparationMessage = nil
     }
 
     func stopCasting() {
+        castPrepGeneration &+= 1
+        subtitlePreparationMessage = nil
         castModel?.stop()
         castSessionActive = false
         // The phone does not resume on its own when casting stops (section 2).

@@ -45,6 +45,8 @@ public final class CastController: NSObject, CastingControlling, CastingStreamCo
     private static let seekConfirmToleranceMs = 3_000
     private static let seekExpirySeconds: UInt64 = 5_000_000_000 // 5 s pending-seek expiry
     private static let loadTimeoutSeconds: UInt64 = 15_000_000_000 // 15 s without the TV clock moving
+    private static let maxTrackActivationAttempts = 5
+    private static let trackActivationDelaySeconds: UInt64 = 1_500_000_000 // 1.5 s between requests
 
     // MARK: - Private bookkeeping
 
@@ -95,6 +97,8 @@ public final class CastController: NSObject, CastingControlling, CastingStreamCo
     /// Intent for the subtitle shift of the NEXT load (see setSubtitleShiftMs).
     private var pendingSubtitleShiftMs: Int?
     private var didRequestInitialSubtitleTracks = false
+    private var trackActivationAttempts = 0
+    private var trackActivationTask: Task<Void, Never>?
     private var pendingInitialSeekMs: Int?
 
     private var pendingSeek: PendingSeek?
@@ -233,6 +237,8 @@ public final class CastController: NSObject, CastingControlling, CastingStreamCo
         pendingInitialSeekMs = startMs > 0 ? startMs : nil
         subtitleRequested = !cues.isEmpty
         didRequestInitialSubtitleTracks = false
+        cancelTrackActivation()
+        trackActivationAttempts = 0
         isSubtitleActive = false
         currentPositionMs = 0
         durationMs = 0
@@ -474,14 +480,45 @@ public final class CastController: NSObject, CastingControlling, CastingStreamCo
 
     // MARK: - Subtitles
 
+    /// Requests the text track on the receiver. The flag isSubtitleActive is
+    /// NEVER set here — it only turns true when a later GCKMediaStatus reports
+    /// the track ID in activeTrackIDs. Up to `maxTrackActivationAttempts`
+    /// spaced requests handle the common case where the receiver silently
+    /// ignores the first setActiveTrackIDs call right after loadMedia.
+    private func requestTrackActivation() {
+        // Idempotent: only while the user wants subtitles and the TV has not
+        // yet confirmed the track. The flag itself is set solely from status.
+        guard subtitleRequested, !isSubtitleActive,
+              currentMedia?.subtitleURL != nil,
+              let client = activeMediaClient else { return }
+        guard trackActivationAttempts < Self.maxTrackActivationAttempts else { return }
+        trackActivationAttempts += 1
+        client.setActiveTrackIDs([NSNumber(value: Self.textTrackID)])
+        if trackActivationAttempts < Self.maxTrackActivationAttempts && !isSubtitleActive {
+            cancelTrackActivation()
+            trackActivationTask = Task { @MainActor [weak self] in
+                try? await Task.sleep(nanoseconds: Self.trackActivationDelaySeconds)
+                guard let self, !Task.isCancelled, !self.isStopping,
+                      self.subtitleRequested, !self.isSubtitleActive,
+                      self.currentMedia?.subtitleURL != nil else { return }
+                self.trackActivationTask = nil
+                self.requestTrackActivation()
+            }
+        }
+    }
+
+    private func cancelTrackActivation() {
+        trackActivationTask?.cancel()
+        trackActivationTask = nil
+    }
+
     public func setSubtitleEnabled(_ on: Bool) {
         subtitleRequested = on
+        cancelTrackActivation()
         guard let client = activeMediaClient, currentMedia?.subtitleURL != nil else { return }
         if on {
-            // Request only. isSubtitleActive flips solely when a TV status
-            // later lists this track ID in activeTrackIDs; a refused or
-            // unsupported request therefore never shows a false "Dansk aktiv".
-            client.setActiveTrackIDs([NSNumber(value: Self.textTrackID)])
+            trackActivationAttempts = 0
+            requestTrackActivation()
         } else {
             // Turning subtitles off is local intent: the TV stops rendering
             // the track once it applies the empty set. Clear the flag at once
@@ -491,6 +528,66 @@ public final class CastController: NSObject, CastingControlling, CastingStreamCo
             isSubtitleActive = false
             client.setActiveTrackIDs([])
         }
+    }
+
+    /// Adds or replaces subtitle cues after the first load (the web player
+    /// may resolve a captured/translated track late). Regenerates the VTT on
+    /// the local server and reloads the current media with the text track,
+    /// preserving the TV position. No-op when there is no active media.
+    public func updateSubtitleCues(_ cues: [SubtitleCue], shiftMs: Int) {
+        guard !cues.isEmpty, currentMedia != nil else { return }
+        subtitleRequested = true
+        let vtt = SubtitleParser.toWebVTT(cues, shiftMs: shiftMs)
+        let data = Data(vtt.utf8)
+
+        if let server {
+            server.updateSubtitleData(data)
+            if currentMedia?.subtitleURL == nil, let url = server.subtitleURL {
+                replaceCurrentMediaSubtitleURL(url)
+            }
+            reloadMediaWithUpdatedTrack()
+        } else {
+            // Remote stream started without subtitles: create a subtitle-only
+            // server (it never proxies the video) and reload with the track.
+            let newServer = LocalMediaServer(fileURL: nil, subtitleData: data)
+            server = newServer
+            newServer.start { [weak self] result in
+                Task { @MainActor [weak self] in
+                    guard let self, !self.isStopping, self.server === newServer else { return }
+                    guard case .success = result, let url = newServer.subtitleURL else { return }
+                    self.replaceCurrentMediaSubtitleURL(url)
+                    self.reloadMediaWithUpdatedTrack()
+                }
+            }
+        }
+    }
+
+    private func replaceCurrentMediaSubtitleURL(_ url: URL) {
+        guard let media = currentMedia else { return }
+        currentMedia = CurrentMedia(
+            contentID: media.contentID,
+            contentType: media.contentType,
+            title: media.title,
+            subtitleURL: url,
+            isRemoteStream: media.isRemoteStream
+        )
+    }
+
+    private func reloadMediaWithUpdatedTrack() {
+        guard currentMedia != nil else { return }
+        cancelTrackActivation()
+        trackActivationAttempts = 0
+        didRequestInitialSubtitleTracks = false
+        // The reload creates a new media session ID; forget the old one or
+        // every post-reload status would be dropped by the session guard.
+        activeMediaSessionID = nil
+        // Seek back to the last confirmed TV position after the reload so the
+        // late track does not restart the film at zero.
+        if lastConfirmedPositionMs > 1_000 {
+            pendingInitialSeekMs = lastConfirmedPositionMs
+        }
+        let wasPlaying = state == .playing || lastPlayerState == .playing
+        queueLoadIfPossible(autoplay: wasPlaying)
     }
 
     // MARK: - Stop / cleanup
@@ -524,6 +621,8 @@ public final class CastController: NSObject, CastingControlling, CastingStreamCo
         cancelReconnect()
         cancelPendingSeek()
         cancelLoadingTimeout()
+        cancelTrackActivation()
+        trackActivationAttempts = 0
         server?.stop()
         server = nil
 
@@ -658,6 +757,8 @@ public final class CastController: NSObject, CastingControlling, CastingStreamCo
             if currentMedia != nil {
                 pendingInitialSeekMs = lastConfirmedPositionMs > 0 ? lastConfirmedPositionMs : pendingInitialSeekMs
                 didRequestInitialSubtitleTracks = false
+                cancelTrackActivation()
+                trackActivationAttempts = 0
                 queueLoadIfPossible(autoplay: wasPlayingBeforeDisconnect)
             }
             isRestoringAfterReconnect = false
@@ -795,16 +896,19 @@ extension CastController: GCKRemoteMediaClientListener {
         // Subtitle truth comes from the TV only: the track ID must be present
         // in activeTrackIDs. Requesting a track never sets this flag.
         let activeTrackIDs = Set((status.activeTrackIDs ?? []).map { $0.intValue })
-        isSubtitleActive = currentMedia?.subtitleURL != nil
-            && activeTrackIDs.contains(Self.textTrackID)
+        let confirmedSubtitle = activeTrackIDs.contains(Self.textTrackID)
+        isSubtitleActive = currentMedia?.subtitleURL != nil && confirmedSubtitle
+        if confirmedSubtitle {
+            cancelTrackActivation()
+        }
 
-        // First live status after a load: request the subtitle track once,
-        // and honour an initial start position with a single seek.
+        // First live status after a load: start the activation sequence and
+        // honour an initial start position with a single seek.
         if !didRequestInitialSubtitleTracks, status.playerState != .idle, status.playerState != .unknown {
             didRequestInitialSubtitleTracks = true
-            if subtitleRequested, currentMedia?.subtitleURL != nil {
-                client.setActiveTrackIDs([NSNumber(value: Self.textTrackID)])
-            }
+            requestTrackActivation()
+        } else if subtitleRequested && !isSubtitleActive && trackActivationAttempts == 0 {
+            requestTrackActivation()
         }
         if let initialSeekMs = pendingInitialSeekMs {
             pendingInitialSeekMs = nil
