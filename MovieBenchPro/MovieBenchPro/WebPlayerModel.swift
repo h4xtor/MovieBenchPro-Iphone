@@ -43,6 +43,14 @@ final class WebPlayerModel: NSObject, ObservableObject, WKScriptMessageHandler, 
     private var observations: [NSKeyValueObservation] = []
     private var messageProxy: WeakScriptMessageHandler?
     private var lastRequestedURL: URL?
+    // Sidst udgivne værdi pr. observeret nøgle, så ensartede KVO-ændringer
+    // ikke udløser gentagne @Published-udgivelser og SwiftUI-genrender.
+    private var lastPublished: [String: Any] = [:]
+    // Progress udløber hyppigt under indlæsning; throttles så UI'et ikke
+    // opdateres oftere end ~150 ms og kun når værdien reelt ændrer sig.
+    private var lastProgressPublish = Date.distantPast
+    private var lastProgressValue: Double = -1
+    private let progressPublishInterval: TimeInterval = 0.15
 
     init(library: LibraryStore?, castSession: CastSessionModel?) {
         self.library = library
@@ -63,9 +71,13 @@ final class WebPlayerModel: NSObject, ObservableObject, WKScriptMessageHandler, 
         )
         configuration.userContentController = userContentController
         configuration.allowsInlineMediaPlayback = true
-        // Persistent store keeps login cookies and the Cloudflare clearance
-        // across launches. The old non-persistent store forced every site
-        // through the challenge again on each cold start.
+        // Ingen brugergestalt krævet for inline medieafspilning.
+        if #available(iOS 10.0, *) {
+            configuration.mediaTypesRequiringUserActionForPlayback = []
+        }
+        // Persistent store holder login-cookies og Cloudflare-clearance på
+        // tværs af genstart. Det gamle non-persistente store tvang hvert site
+        // gennem udfordringen igen ved hver kolde start.
         configuration.websiteDataStore = .default()
         webView = WKWebView(frame: .zero, configuration: configuration)
         super.init()
@@ -90,30 +102,53 @@ final class WebPlayerModel: NSObject, ObservableObject, WKScriptMessageHandler, 
     private func bindNavigationState() {
         observations = [
             webView.observe(\.canGoBack, options: [.initial, .new]) { [weak self] view, _ in
-                self?.updateOnMain { $0.canGoBack = view.canGoBack }
+                self?.publishIfChanged("canGoBack", view.canGoBack) { $0.canGoBack = view.canGoBack }
             },
             webView.observe(\.canGoForward, options: [.initial, .new]) { [weak self] view, _ in
-                self?.updateOnMain { $0.canGoForward = view.canGoForward }
+                self?.publishIfChanged("canGoForward", view.canGoForward) { $0.canGoForward = view.canGoForward }
             },
             webView.observe(\.isLoading, options: [.initial, .new]) { [weak self] view, _ in
-                self?.updateOnMain { $0.isLoading = view.isLoading }
+                self?.publishIfChanged("isLoading", view.isLoading) { $0.isLoading = view.isLoading }
             },
             webView.observe(\.estimatedProgress, options: [.initial, .new]) { [weak self] view, _ in
-                self?.updateOnMain { $0.progress = view.estimatedProgress }
+                self?.publishProgress(view.estimatedProgress)
             },
             webView.observe(\.url, options: [.initial, .new]) { [weak self] view, _ in
                 self?.updateOnMain {
-                    $0.currentHost = view.url?.host ?? ""
-                    $0.currentURL = view.url?.absoluteString ?? ""
+                    let host = view.url?.host ?? ""
+                    let url = view.url?.absoluteString ?? ""
+                    if $0.currentHost != host { $0.currentHost = host }
+                    if $0.currentURL != url { $0.currentURL = url }
                 }
             },
             webView.observe(\.title, options: [.new]) { [weak self] view, _ in
                 self?.updateOnMain { model in
                     let title = (view.title ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-                    if !title.isEmpty { model.pageTitle = title }
+                    if !title.isEmpty, model.pageTitle != title { model.pageTitle = title }
                 }
             }
         ]
+    }
+
+    /// Publiser kun når værdien reelt ændrer sig, så ensartede KVO-ændringer
+    //  ikke udløser gentagne @Published-udgivelser og SwiftUI-genrender.
+    private func publishIfChanged<T: Equatable>(_ key: String, _ value: T, _ apply: @escaping (WebPlayerModel) -> Void) {
+        if let last = lastPublished[key] as? T, last == value { return }
+        lastPublished[key] = value
+        updateOnMain { apply($0) }
+    }
+
+    /// estimatedProgress ændrer sig mange gange i sekundet under indlæsning;
+    //  kun publiser højst hvert 150. ms og kun når fremskridtet reelt flytter
+    //  sig, så ProgressView ikke genrenderes konstant.
+    private func publishProgress(_ value: Double) {
+        let rounded = (value * 100).rounded() / 100
+        let now = Date()
+        guard now.timeIntervalSince(lastProgressPublish) >= progressPublishInterval else { return }
+        guard abs(rounded - lastProgressValue) > 0.005 || abs(rounded - 1.0) < 0.005 else { return }
+        lastProgressPublish = now
+        lastProgressValue = rounded
+        publishIfChanged("progress", rounded) { $0.progress = rounded }
     }
 
     private func updateOnMain(_ update: @escaping (WebPlayerModel) -> Void) {
@@ -337,15 +372,13 @@ final class WebPlayerModel: NSObject, ObservableObject, WKScriptMessageHandler, 
                 if StreamFilter.isCaptured(url) {
                     var next = capturedStream ?? CapturedStream(url: url, subtitleURL: nil)
                     next.url = url
-                    capturedStream = next
+                    if capturedStream != next { capturedStream = next }
                 }
             case "subtitle":
                 if StreamFilter.isCaptured(url) {
                     var next = capturedStream ?? CapturedStream(url: "", subtitleURL: url)
                     next.subtitleURL = url
-                    if !next.url.isEmpty {
-                        capturedStream = next
-                    }
+                    if !next.url.isEmpty, capturedStream != next { capturedStream = next }
                 }
             case "typed":
                 let contentType = body["contentType"] as? String
@@ -353,7 +386,7 @@ final class WebPlayerModel: NSObject, ObservableObject, WKScriptMessageHandler, 
                 if StreamFilter.isStream(url) {
                     var next = capturedStream ?? CapturedStream(url: url, subtitleURL: nil)
                     next.url = url
-                    capturedStream = next
+                    if capturedStream != next { capturedStream = next }
                 }
             default:
                 break
@@ -363,7 +396,7 @@ final class WebPlayerModel: NSObject, ObservableObject, WKScriptMessageHandler, 
            let state = video["state"] as? [String: Any] {
             _ = state // playback state (t/p/r/d) is kept for sync; no UI change here
         }
-        if let title = body["title"] as? String, !title.isEmpty {
+        if let title = body["title"] as? String, !title.isEmpty, pageTitle != title {
             pageTitle = title
         }
     }
@@ -375,7 +408,8 @@ final class WebPlayerModel: NSObject, ObservableObject, WKScriptMessageHandler, 
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation?) {
-        pageTitle = webView.title ?? ""
+        let title = webView.title ?? ""
+        if pageTitle != title { pageTitle = title }
         pageError = nil
     }
 
@@ -521,27 +555,43 @@ final class WebPlayerModel: NSObject, ObservableObject, WKScriptMessageHandler, 
       if(window.PerformanceObserver){
         try{ new PerformanceObserver(function(list){ sweepResources(); }).observe({entryTypes:['resource'], buffered:true}); }catch(e){}
       }
-      setInterval(sweepResources, 1500);
+      if(top){ setInterval(sweepResources, 1500); }
       // Report the page title to the top frame / native side
-      send({kind:'title', title: document.title || ''});
+      var __mbLastTitle = document.title || '';
+      function reportTitle(){
+        var t = document.title || '';
+        if(t !== __mbLastTitle){ __mbLastTitle = t; send({kind:'title', title: t}); }
+      }
+      reportTitle();
+      if(top){ setInterval(reportTitle, 2000); }
       // Video state reporting (t/p/r/d), mirrored from FrameAgent
       function relayState(s){ try{ send({kind:'video', video:{state:s}}); }catch(e){} }
       window.__mbSend = function(m){ m.__mb=1; kids(m); };
+      window.__mbAgentStop = function(){
+        try{ var v=video(); if(v){ v.pause(); } }catch(e){}
+      };
       if(top){
         window.addEventListener('message', function(e){
           var m=e.data; if(!m||m.__mb!==1||e.source===window) return;
           if(m.cmd==='state'){ relayState(m.s); return; }
         });
+        // Top frame reports its own video state; subframes relay to the
+        // top frame through the message listener above.
+        var __mbLastState = null;
+        function topState(){
+          var v=video(); if(!v) return null;
+          var d=v.duration; d=isFinite(d)?d:(d===Infinity?1e9:0);
+          return {t:Math.round(v.currentTime*1000), p:v.paused||v.ended, r:v.playbackRate||1, d:d};
+        }
+        function sameState(a,b){ return a.t===b.t && a.p===b.p && a.r===b.r && a.d===b.d; }
+        setInterval(function(){
+          var s=topState();
+          if(s===null || (__mbLastState && sameState(__mbLastState,s))) return;
+          __mbLastState=s;
+          relayState(s);
+        },250);
         return;
       }
-      setInterval(function(){
-        var v=video(); if(!v) return;
-        var d=v.duration; d=isFinite(d)?d:(d===Infinity?1e9:0);
-        try{ window.top.postMessage({__mb:1,cmd:'state',s:{t:Math.round(v.currentTime*1000),p:v.paused||v.ended,r:v.playbackRate||1,d:d}},'*'); }catch(e){}
-      },250);
-      window.__mbAgentStop = function(){
-        try{ var v=video(); if(v){ v.pause(); } }catch(e){}
-      };
     })();
     """
 }
