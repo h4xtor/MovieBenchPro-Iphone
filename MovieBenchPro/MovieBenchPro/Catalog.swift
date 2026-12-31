@@ -26,6 +26,11 @@ struct Catalog {
         }
     }
 
+    /// First page the app opens with. Cinejoy is the daily driver, so it is
+    /// both the launch page and the Home button target in the browser.
+    static let defaultSiteName = "Cinejoy"
+    static let defaultURL = "https://cinejoy.pk/"
+
     let rows: [Row]
 
     init(rows: [Row]) {

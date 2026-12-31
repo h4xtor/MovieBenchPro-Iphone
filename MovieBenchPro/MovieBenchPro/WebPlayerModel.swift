@@ -3,12 +3,35 @@ import WebKit
 
 // MARK: - Model
 
+/// Breaks the retain cycle from WKUserContentController -> handler -> model.
+private final class WeakScriptMessageHandler: NSObject, WKScriptMessageHandler {
+    weak var target: WKScriptMessageHandler?
+
+    init(target: WKScriptMessageHandler) {
+        self.target = target
+    }
+
+    func userContentController(
+        _ userContentController: WKUserContentController,
+        didReceive message: WKScriptMessage
+    ) {
+        target?.userContentController(userContentController, didReceive: message)
+    }
+}
+
 final class WebPlayerModel: NSObject, ObservableObject, WKScriptMessageHandler, WKNavigationDelegate, WKUIDelegate {
     @Published var capturedStream: CapturedStream?
     @Published var pageTitle = ""
     @Published var controlMessage: String?
     @Published var isSearchingSubtitles = false
     @Published var foundSubtitle: String?
+    @Published var canGoBack = false
+    @Published var canGoForward = false
+    @Published var isLoading = false
+    @Published var progress: Double = 0
+    @Published var currentHost = ""
+    @Published var currentURL = ""
+    @Published var pageError: String?
 
     let webView: WKWebView
     let library: LibraryStore?
@@ -17,6 +40,9 @@ final class WebPlayerModel: NSObject, ObservableObject, WKScriptMessageHandler, 
     var pendingCastStream: CapturedStream?
     var pendingCastTitle: String?
     private var searchTask: Task<Void, Never>?
+    private var observations: [NSKeyValueObservation] = []
+    private var messageProxy: WeakScriptMessageHandler?
+    private var lastRequestedURL: URL?
 
     init(library: LibraryStore?, castSession: CastSessionModel?) {
         self.library = library
@@ -37,22 +63,122 @@ final class WebPlayerModel: NSObject, ObservableObject, WKScriptMessageHandler, 
         )
         configuration.userContentController = userContentController
         configuration.allowsInlineMediaPlayback = true
-        configuration.websiteDataStore = .nonPersistent()
+        // Persistent store keeps login cookies and the Cloudflare clearance
+        // across launches. The old non-persistent store forced every site
+        // through the challenge again on each cold start.
+        configuration.websiteDataStore = .default()
         webView = WKWebView(frame: .zero, configuration: configuration)
         super.init()
         webView.navigationDelegate = self
         webView.uiDelegate = self
         webView.allowsBackForwardNavigationGestures = true
-        userContentController.add(self, name: "moviebench")
+        // The user content controller retains the handler; a weak proxy lets
+        // the model deallocate when the browser tab goes away.
+        let proxy = WeakScriptMessageHandler(target: self)
+        messageProxy = proxy
+        userContentController.add(proxy, name: "moviebench")
+        bindNavigationState()
     }
 
     deinit {
+        observations.forEach { $0.invalidate() }
         webView.configuration.userContentController.removeScriptMessageHandler(forName: "moviebench")
     }
 
+    // MARK: - Browser state
+
+    private func bindNavigationState() {
+        observations = [
+            webView.observe(\.canGoBack, options: [.initial, .new]) { [weak self] view, _ in
+                self?.updateOnMain { $0.canGoBack = view.canGoBack }
+            },
+            webView.observe(\.canGoForward, options: [.initial, .new]) { [weak self] view, _ in
+                self?.updateOnMain { $0.canGoForward = view.canGoForward }
+            },
+            webView.observe(\.isLoading, options: [.initial, .new]) { [weak self] view, _ in
+                self?.updateOnMain { $0.isLoading = view.isLoading }
+            },
+            webView.observe(\.estimatedProgress, options: [.initial, .new]) { [weak self] view, _ in
+                self?.updateOnMain { $0.progress = view.estimatedProgress }
+            },
+            webView.observe(\.url, options: [.initial, .new]) { [weak self] view, _ in
+                self?.updateOnMain {
+                    $0.currentHost = view.url?.host ?? ""
+                    $0.currentURL = view.url?.absoluteString ?? ""
+                }
+            },
+            webView.observe(\.title, options: [.new]) { [weak self] view, _ in
+                self?.updateOnMain { model in
+                    let title = (view.title ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+                    if !title.isEmpty { model.pageTitle = title }
+                }
+            }
+        ]
+    }
+
+    private func updateOnMain(_ update: @escaping (WebPlayerModel) -> Void) {
+        let apply = { [weak self] in
+            guard let self = self else { return }
+            update(self)
+        }
+        if Thread.isMainThread {
+            apply()
+        } else {
+            DispatchQueue.main.async(execute: apply)
+        }
+    }
+
+    /// Adds https:// when the address has no scheme; rejects non-web schemes.
+    static func normalizedURL(_ urlString: String) -> URL? {
+        let trimmed = urlString.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+        if let url = URL(string: trimmed),
+           let scheme = url.scheme?.lowercased(),
+           scheme == "http" || scheme == "https",
+           url.host != nil {
+            return url
+        }
+        if trimmed.contains("://") { return nil }
+        if let url = URL(string: "https://" + trimmed), url.host != nil {
+            return url
+        }
+        return nil
+    }
+
     func load(urlString: String) {
-        guard let url = URL(string: urlString) else { return }
+        guard let url = Self.normalizedURL(urlString) else {
+            pageError = "Adressen er ikke gyldig."
+            return
+        }
+        lastRequestedURL = url
+        pageError = nil
+        capturedStream = nil
+        controlMessage = nil
+        foundSubtitle = nil
         webView.load(URLRequest(url: url))
+    }
+
+    func goBack() {
+        guard webView.canGoBack else { return }
+        webView.goBack()
+    }
+
+    func goForward() {
+        guard webView.canGoForward else { return }
+        webView.goForward()
+    }
+
+    func reload() {
+        pageError = nil
+        if webView.url != nil {
+            webView.reload()
+        } else if let url = lastRequestedURL {
+            webView.load(URLRequest(url: url))
+        }
+    }
+
+    func stopLoading() {
+        webView.stopLoading()
     }
 
     func stopCapturedPlayback() {
@@ -244,8 +370,13 @@ final class WebPlayerModel: NSObject, ObservableObject, WKScriptMessageHandler, 
 
     // MARK: WKNavigationDelegate
 
+    func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation?) {
+        pageError = nil
+    }
+
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation?) {
         pageTitle = webView.title ?? ""
+        pageError = nil
     }
 
     func webView(
@@ -253,7 +384,7 @@ final class WebPlayerModel: NSObject, ObservableObject, WKScriptMessageHandler, 
         didFailProvisionalNavigation navigation: WKNavigation?,
         withError error: Error
     ) {
-        controlMessage = AppPlaybackError.httpError.message
+        handleNavigationFailure(error)
     }
 
     func webView(
@@ -261,18 +392,39 @@ final class WebPlayerModel: NSObject, ObservableObject, WKScriptMessageHandler, 
         didFail navigation: WKNavigation?,
         withError error: Error
     ) {
-        controlMessage = AppPlaybackError.httpError.message
+        handleNavigationFailure(error)
     }
 
-    // MARK: WKUIDelegate (block popups)
+    private func handleNavigationFailure(_ error: Error) {
+        let ns = error as NSError
+        // Cancelled loads and policy-interrupted navigations are normal while
+        // browsing: redirects, downloads and switching pages mid-load.
+        if ns.domain == NSURLErrorDomain && ns.code == NSURLErrorCancelled { return }
+        if ns.domain == "WebKitErrorDomain" && (ns.code == 102 || ns.code == 204) { return }
+        let host = webView.url?.host ?? lastRequestedURL?.host ?? "siden"
+        if ns.domain == NSURLErrorDomain && ns.code == NSURLErrorNotConnectedToInternet {
+            pageError = "Ingen internetforbindelse. Tjek Wi-Fi og prøv igen."
+        } else {
+            pageError = "Kunne ikke åbne \(host). Tjek forbindelsen, og prøv igen."
+        }
+    }
 
+    // MARK: WKUIDelegate
+
+    // window.open() and target="_blank" links are pulled into the same web
+    // view instead of opening as popups or being silently dropped.
     func webView(
         _ webView: WKWebView,
         createWebViewWith configuration: WKWebViewConfiguration,
         for navigationAction: WKNavigationAction,
         windowFeatures: WKWindowFeatures
     ) -> WKWebView? {
-        // Popups are blocked: never create a new web view for window.open().
+        guard navigationAction.targetFrame == nil,
+              let url = navigationAction.request.url else { return nil }
+        let scheme = url.scheme?.lowercased() ?? ""
+        guard scheme == "http" || scheme == "https" else { return nil }
+        guard !StreamFilter.isAd(url.absoluteString) else { return nil }
+        webView.load(navigationAction.request)
         return nil
     }
 
@@ -281,8 +433,18 @@ final class WebPlayerModel: NSObject, ObservableObject, WKScriptMessageHandler, 
         decidePolicyFor navigationAction: WKNavigationAction,
         decisionHandler: @escaping (WKNavigationActionPolicy) -> Void
     ) {
-        if let url = navigationAction.request.url,
-           StreamFilter.isAd(url.absoluteString) {
+        guard let url = navigationAction.request.url else {
+            decisionHandler(.allow)
+            return
+        }
+        let scheme = url.scheme?.lowercased() ?? ""
+        // Only web pages load in the browser; app-store, mail, tel and custom
+        // schemes are left alone instead of surfacing an error page.
+        if scheme != "http" && scheme != "https" && scheme != "about" {
+            decisionHandler(.cancel)
+            return
+        }
+        if StreamFilter.isAd(url.absoluteString) {
             decisionHandler(.cancel)
             return
         }

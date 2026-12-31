@@ -2,8 +2,8 @@ import SwiftUI
 
 // Catalogue screen, mirroring MainActivity.java: live search filter,
 // "Senest brugte" horizontal row, responsive grid (2 columns on iPhone
-// portrait, 3-5 on iPad/landscape), tap or long-press opens the mirror
-// picker for sites with mirrors.
+// portrait, 3-5 on iPad/landscape), tap opens the site immediately,
+// long-press opens the mirror picker for sites with mirrors.
 struct CatalogView: View {
     @ObservedObject var library: LibraryStore
     var onOpenSite: (Site, String) -> Void
@@ -207,12 +207,9 @@ struct CatalogView: View {
     }
 
     private func open(_ site: Site, url: String) {
-        if site.mirrors.isEmpty {
-            library.pushRecentSite(site.name)
-            onOpenSite(site, url)
-        } else {
-            // Sites with mirrors always show the picker first (primary + mirrors).
-            mirrorSite = site
-        }
+        // Plain tap always opens the primary URL directly in the browser.
+        // Mirrors stay on long-press so browsing never pauses on an action sheet.
+        library.pushRecentSite(site.name)
+        onOpenSite(site, url)
     }
 }

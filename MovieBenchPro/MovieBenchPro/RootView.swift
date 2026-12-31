@@ -1,7 +1,7 @@
 import SwiftUI
 
-// Root screen with the library and settings tabs. Also handles the
-// launch arguments the UI tests use:
+// Root screen: Cinejoy browser first, then library and settings.
+// Launch arguments the UI tests use:
 // -uiTestVideoSti <path>  open this file directly at launch
 // -uiTestNulstil          delete saved history and favorites at launch
 // -uiTestFremtvingFejl    load a deliberately invalid source
@@ -10,22 +10,28 @@ struct RootView: View {
     @AppStorage(SettingsKeys.standardSubtitleSize) private var standardSize: Int = 1
 
     @State private var playerRequest: PlayerRequest?
-    @State private var webPlayerRequest: WebPlayerRequest?
+    @State private var browserRequest = WebPlayerRequest(
+        siteName: Catalog.defaultSiteName,
+        url: Catalog.defaultURL
+    )
     @State private var showingImport = false
     @State private var importMode: ImportMode = .video
     @State private var didHandleLaunchArguments = false
 
     var body: some View {
         TabView {
-            CatalogView(
+            WebPlayerView(
+                request: browserRequest,
                 library: library,
-                onOpenSite: { site, url in
-                    webPlayerRequest = WebPlayerRequest(siteName: site.name, url: url)
+                defaultSubtitleSizeStep: standardSize,
+                onPlayInApp: { playRequest in
+                    playerRequest = playRequest
                 }
             )
             .tabItem {
-                Label("Katalog", systemImage: "safari")
+                Label("Cinejoy", systemImage: "play.tv.fill")
             }
+            .tag(0)
 
             BibliotekView(
                 library: library,
@@ -44,11 +50,13 @@ struct RootView: View {
             .tabItem {
                 Label("Bibliotek", systemImage: "play.rectangle")
             }
+            .tag(1)
 
             SettingsView(library: library)
                 .tabItem {
                     Label("Indstillinger", systemImage: "gearshape")
                 }
+                .tag(2)
         }
         .tint(AppColors.accent)
         .preferredColorScheme(.dark)
@@ -70,19 +78,6 @@ struct RootView: View {
                 request: request,
                 library: library,
                 defaultSubtitleSizeStep: standardSize
-            )
-        }
-        .sheet(item: $webPlayerRequest) { request in
-            WebPlayerView(
-                request: request,
-                library: library,
-                defaultSubtitleSizeStep: standardSize,
-                onPlayInApp: { playRequest in
-                    webPlayerRequest = nil
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
-                        playerRequest = playRequest
-                    }
-                }
             )
         }
         .onAppear {
