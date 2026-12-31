@@ -53,7 +53,7 @@ struct PlayerView: View {
                 inlineContent
             }
         }
-        .background(AppColors.background)
+        .background(AppBackground())
         .statusBar(hidden: isFullscreen)
         .onAppear {
             if !didLoad {
@@ -111,17 +111,24 @@ struct PlayerView: View {
         ScrollView {
         VStack(spacing: 12) {
             HStack(spacing: 12) {
-                Button("Luk") {
+                Button {
                     if !controller.isCastingActive {
                         controller.stop()
                     }
                     dismiss()
+                } label: {
+                    Label("Luk", systemImage: "chevron.left")
+                        .font(AppFonts.caption(13))
+                        .lineLimit(1)
+                        .frame(minHeight: 40)
+                        .padding(.horizontal, 12)
                 }
+                .accessibilityLabel("Luk")
                 .foregroundColor(AppColors.text)
-                .frame(minHeight: 44)
+                .glassChip(radius: 20)
 
                 Text(request.title)
-                    .font(.headline)
+                    .font(AppFonts.heading(18))
                     .foregroundColor(AppColors.text)
                     .lineLimit(1)
 
@@ -138,13 +145,13 @@ struct PlayerView: View {
                     errorOverlay
                 }
 
-            Text(controller.state.danishText)
-                .foregroundColor(AppColors.textDim)
-                .accessibilityIdentifier("spiller.status")
-                .frame(maxWidth: .infinity, alignment: .leading)
+            statusRow
 
-            timelineControls
-            transportControls
+            playerPanel {
+                timelineControls
+                transportControls
+            }
+
             subtitleControls
             Spacer()
         }
@@ -153,11 +160,54 @@ struct PlayerView: View {
         .accessibilityIdentifier("skaerm.spiller")
     }
 
+    /// Status line under the video plus a subtitle badge, kept in one row so
+    /// "Afspiller" and the subtitle state can be read at a glance.
+    private var statusRow: some View {
+        HStack(spacing: 8) {
+            Circle()
+                .fill(statusColor)
+                .frame(width: 8, height: 8)
+                .shadow(color: statusColor.opacity(0.7), radius: 4, x: 0, y: 0)
+            Text(controller.state.danishText)
+                .font(AppFonts.body(14))
+                .foregroundColor(AppColors.textDim)
+                .accessibilityIdentifier("spiller.status")
+            Spacer(minLength: 4)
+            PillBadge(
+                text: controller.subtitleTimeline.isEnabled ? "Tekst til" : "Tekst fra",
+                systemImage: "captions.bubble",
+                tint: controller.subtitleTimeline.isEnabled ? AppColors.mint : AppColors.textFaint
+            )
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private var statusColor: Color {
+        if controller.errorMessage != nil { return AppColors.danger }
+        if controller.isCastingActive { return AppColors.accentAlt }
+        return controller.isPlaying ? AppColors.mint : AppColors.gold
+    }
+
+    /// Dark rounded panel that groups the timeline and transport controls.
+    private func playerPanel<Content: View>(@ViewBuilder content: () -> Content) -> some View {
+        VStack(spacing: 12) {
+            content()
+        }
+        .padding(12)
+        .appCard(radius: 20)
+    }
+
     private var videoSurface: some View {
         VideoSurface(playerView: controller.playerView, player: controller.player)
             .aspectRatio(16.0 / 9.0, contentMode: .fit)
             .background(Color.black)
-            .cornerRadius(12)
+            .cornerRadius(18)
+            .overlay(
+                RoundedRectangle(cornerRadius: 18, style: .continuous)
+                    .strokeBorder(Color.white.opacity(0.10), lineWidth: 1)
+            )
+            .shadow(color: Color.black.opacity(0.45), radius: 16, x: 0, y: 8)
+            .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
     }
 
     // MARK: - Fullscreen layout
@@ -188,20 +238,27 @@ struct PlayerView: View {
                             toggleFullscreen()
                         } label: {
                             Label("Luk fuldskærm", systemImage: "arrow.down.right.arrow.up.left")
+                                .font(AppFonts.caption(13))
                                 .frame(minWidth: 44, minHeight: 44)
+                                .padding(.horizontal, 12)
                         }
                         .accessibilityIdentifier("spiller.fuldskaerm")
                         .foregroundColor(AppColors.text)
+                        .glassChip(radius: 22)
 
                         Text(request.title)
-                            .font(.headline)
+                            .font(AppFonts.heading(18))
                             .foregroundColor(AppColors.text)
                             .lineLimit(1)
 
                         Spacer()
 
                         Text(controller.state.danishText)
+                            .font(AppFonts.caption(13))
                             .foregroundColor(AppColors.textDim)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 6)
+                            .glassChip(radius: 14)
                             .accessibilityIdentifier("spiller.status")
                     }
 
@@ -213,8 +270,14 @@ struct PlayerView: View {
                         subtitleControls
                     }
                     .padding(16)
-                    .background(AppColors.surface.opacity(0.88))
-                    .cornerRadius(16)
+                    .background(
+                        RoundedRectangle(cornerRadius: 22, style: .continuous)
+                            .fill(AppColors.backgroundHigh.opacity(0.86))
+                    )
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 22, style: .continuous)
+                            .strokeBorder(AppColors.hairlineStrong, lineWidth: 1)
+                    )
                 }
                 .padding(16)
                 .transition(.opacity)
@@ -237,17 +300,29 @@ struct PlayerView: View {
     @ViewBuilder
     private var errorOverlay: some View {
         if let message = controller.errorMessage {
-            VStack(spacing: 8) {
-                Image(systemName: "exclamationmark.triangle.fill")
-                    .font(.title2)
+            VStack(spacing: 10) {
+                ZStack {
+                    Circle()
+                        .fill(AppColors.danger.opacity(0.18))
+                        .frame(width: 44, height: 44)
+                    Image(systemName: "exclamationmark.triangle.fill")
+                        .font(.system(size: 19, weight: .semibold))
+                        .foregroundColor(AppColors.danger)
+                }
                 Text(message)
+                    .font(AppFonts.body(14))
+                    .foregroundColor(AppColors.text)
                     .accessibilityIdentifier("spiller.fejl")
                     .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
             }
-            .padding(16)
-            .background(AppColors.surface.opacity(0.94))
-            .foregroundColor(AppColors.danger)
-            .cornerRadius(12)
+            .padding(18)
+            .frame(maxWidth: 320)
+            .appCard(radius: 18, fill: AppColors.surface.opacity(0.96))
+            .overlay(
+                RoundedRectangle(cornerRadius: 18, style: .continuous)
+                    .strokeBorder(AppColors.danger.opacity(0.35), lineWidth: 1)
+            )
             .padding(16)
         }
     }
@@ -284,8 +359,8 @@ struct PlayerView: View {
         let shownSeconds = scrubSeconds ?? Double(controller.currentTimeMs) / 1000.0
         return HStack(spacing: 10) {
             Text(DanishFormatting.time(ms: Int(shownSeconds * 1000)))
-                .foregroundColor(AppColors.textDim)
-                .monospacedDigit()
+                .font(AppFonts.mono(12))
+                .foregroundColor(AppColors.text)
                 .frame(minWidth: 52, alignment: .leading)
 
             Slider(
@@ -315,15 +390,16 @@ struct PlayerView: View {
             .accessibilityLabel("Tidslinje")
 
             Text(DanishFormatting.time(ms: controller.durationMs))
+                .font(AppFonts.mono(12))
                 .foregroundColor(AppColors.textDim)
-                .monospacedDigit()
                 .frame(minWidth: 52, alignment: .trailing)
         }
     }
 
     @ViewBuilder
     private var transportControls: some View {
-        HStack(spacing: 8) {
+        VStack(spacing: 10) {
+        HStack(spacing: 12) {
             Button {
                 controller.skip(bySeconds: -30)
                 lastControlTouch = Date()
@@ -344,14 +420,18 @@ struct PlayerView: View {
                 HStack(spacing: 6) {
                     Image(systemName: controller.isPlaying ? "pause.fill" : "play.fill")
                     Text(controller.isPlaying ? "Pause" : "Afspil")
+                        .font(AppFonts.heading(15))
                 }
-                .frame(minWidth: 92, minHeight: 44)
+                .frame(maxWidth: .infinity, minHeight: 48)
             }
             .accessibilityIdentifier("spiller.afspil")
             .accessibilityLabel(controller.isPlaying ? "Pause" : "Afspil")
-            .background(AppColors.accentGradient)
+            .background(
+                RoundedRectangle(cornerRadius: 24, style: .continuous)
+                    .fill(AppColors.accentGradient)
+            )
             .foregroundColor(AppColors.text)
-            .cornerRadius(10)
+            .shadow(color: AppColors.accent.opacity(0.45), radius: 10, x: 0, y: 4)
 
             Button {
                 controller.skip(bySeconds: 30)
@@ -366,6 +446,12 @@ struct PlayerView: View {
             .accessibilityIdentifier("spiller.frem30")
             .accessibilityLabel("30 sekunder frem")
             .controlChip()
+        }
+
+        // Secondary controls sit in their own row so the seven buttons fit
+        // on a narrow iPhone without truncating.
+        HStack(spacing: 8) {
+            Spacer(minLength: 0)
 
             if !isFullscreen {
                 Button {
@@ -408,6 +494,9 @@ struct PlayerView: View {
                 .accessibilityLabel("Vælg TV")
                 .controlChip()
             }
+
+            Spacer(minLength: 0)
+        }
         }
     }
 
@@ -415,11 +504,28 @@ struct PlayerView: View {
     private var subtitleControls: some View {
         VStack(spacing: 8) {
             HStack(spacing: 8) {
+                Image(systemName: "captions.bubble.fill")
+                    .font(.system(size: 12, weight: .bold))
+                    .foregroundColor(AppColors.accentAlt)
+                Text("UNDERTEKSTER")
+                    .font(AppFonts.caption(11))
+                    .tracking(1.3)
+                    .foregroundColor(AppColors.textFaint)
+                Spacer(minLength: 0)
+                Text(controller.subtitleTimeline.isEnabled ? "Til" : "Fra")
+                    .font(AppFonts.caption(11))
+                    .foregroundColor(controller.subtitleTimeline.isEnabled ? AppColors.mint : AppColors.textFaint)
+            }
+
+            HStack(spacing: 8) {
                 Button {
                     controller.toggleSubtitles()
                     lastControlTouch = Date()
                 } label: {
                     Text(controller.subtitleTimeline.isEnabled ? "Slå tekst fra" : "Slå tekst til")
+                        .font(AppFonts.caption(13))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
                         .frame(maxWidth: .infinity, minHeight: 44)
                 }
                 .accessibilityIdentifier("tekst.til")
@@ -430,6 +536,9 @@ struct PlayerView: View {
                     lastControlTouch = Date()
                 } label: {
                     Text("Mindre tekst")
+                        .font(AppFonts.caption(13))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
                         .frame(maxWidth: .infinity, minHeight: 44)
                 }
                 .accessibilityIdentifier("tekst.mindre")
@@ -440,6 +549,9 @@ struct PlayerView: View {
                     lastControlTouch = Date()
                 } label: {
                     Text("Større tekst")
+                        .font(AppFonts.caption(13))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
                         .frame(maxWidth: .infinity, minHeight: 44)
                 }
                 .accessibilityIdentifier("tekst.stoerre")
@@ -459,9 +571,12 @@ struct PlayerView: View {
                 .controlChip()
 
                 Text(controller.subtitleShiftText)
+                    .font(AppFonts.mono(14))
                     .foregroundColor(AppColors.text)
-                    .monospacedDigit()
                     .frame(minWidth: 70)
+                    .padding(.vertical, 8)
+                    .background(Capsule().fill(AppColors.surfaceAlt))
+                    .overlay(Capsule().strokeBorder(AppColors.hairline, lineWidth: 1))
                     .accessibilityIdentifier("tekst.forskydning")
 
                 Button {
@@ -504,6 +619,8 @@ struct PlayerView: View {
             .accessibilityLabel("Søg danske undertekster")
             .controlChip()
         }
+        .padding(12)
+        .appCard(radius: 20, fill: AppColors.surface.opacity(0.92))
     }
 
     // MARK: - Actions
@@ -541,13 +658,11 @@ struct PlayerView: View {
 private extension View {
     func controlChip() -> some View {
         foregroundColor(AppColors.text)
-            .background(AppColors.surfaceAlt)
-            .cornerRadius(10)
+            .glassChip(radius: 14)
     }
 
     func controlChipBackground() -> some View {
-        background(AppColors.surfaceAlt)
-            .cornerRadius(10)
+        glassChip(radius: 14)
     }
 }
 
@@ -583,27 +698,38 @@ struct SubtitleSearchView: View {
                     .keyboardType(.default)
                     .autocapitalization(.none)
                     .disableAutocorrection(true)
-                    .padding(12)
-                    .background(AppColors.surface)
+                    .font(AppFonts.body(15))
+                    .padding(14)
+                    .background(
+                        RoundedRectangle(cornerRadius: 14, style: .continuous)
+                            .fill(AppColors.surface)
+                    )
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 14, style: .continuous)
+                            .strokeBorder(AppColors.hairlineStrong, lineWidth: 1)
+                    )
                     .foregroundColor(AppColors.text)
-                    .cornerRadius(12)
 
                 Button {
                     runSearch()
                 } label: {
-                    HStack {
+                    HStack(spacing: 8) {
                         if isSearching {
                             ProgressView()
                         }
                         Text(isSearching ? "Søger…" : "Søg")
-                            .frame(maxWidth: .infinity, minHeight: 44)
+                            .font(AppFonts.heading(16))
                     }
+                    .frame(maxWidth: .infinity, minHeight: 48)
                 }
                 .accessibilityIdentifier("soeg.knap")
                 .disabled(isSearching || isDownloading || query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                .background(AppColors.accentGradient)
+                .background(
+                    RoundedRectangle(cornerRadius: 24, style: .continuous)
+                        .fill(AppColors.accentGradient)
+                )
                 .foregroundColor(AppColors.text)
-                .cornerRadius(12)
+                .shadow(color: AppColors.accent.opacity(0.4), radius: 10, x: 0, y: 4)
 
                 if let message {
                     Text(message)
@@ -651,7 +777,10 @@ struct SubtitleSearchView: View {
                 Spacer()
             }
             .padding(16)
-            .background(AppColors.background)
+            .background(
+                AppBackground()
+                    .ignoresSafeArea()
+            )
             .navigationTitle("Danske undertekster")
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
