@@ -62,6 +62,19 @@ final class WebPlayerModel: NSObject, ObservableObject, WKScriptMessageHandler, 
         )
         let configuration = WKWebViewConfiguration()
         let userContentController = WKUserContentController()
+        // Compat-shimmet skal ind før sidens egne scripts: iOS 15.x (WebKit
+        // 605.1.15) kaster SyntaxError på lookbehind-Regexes og mangler
+        // structuredClone/Array.at/crypto.randomUUID, som bl.a. Cinejoy's
+        // SvelteKit-bundle bruger. Uden shimmet forbliver browser-fanen tom.
+        if let compatScript = WebPlayerModel.compatScript {
+            userContentController.addUserScript(
+                WKUserScript(
+                    source: compatScript,
+                    injectionTime: .atDocumentStart,
+                    forMainFrameOnly: false
+                )
+            )
+        }
         userContentController.addUserScript(
             WKUserScript(
                 source: WebPlayerModel.agentScript,
@@ -476,6 +489,19 @@ final class WebPlayerModel: NSObject, ObservableObject, WKScriptMessageHandler, 
         }
         decisionHandler(.allow)
     }
+
+    // MARK: - Injected compat shim
+
+    /// web-compat.js fra app-bundlen: polyfiller lookbehind-Regexes,
+    /// structuredClone, Array/String.at og crypto.randomUUID til ældre WebKit.
+    /// Indlæses én gang; nil hvis ressourcen mangler i bundlen.
+    static let compatScript: String? = {
+        guard let url = Bundle.main.url(forResource: "web-compat", withExtension: "js"),
+              let source = try? String(contentsOf: url, encoding: .utf8) else {
+            return nil
+        }
+        return source
+    }()
 
     // MARK: - Injected agent (mirror of FrameAgent.java)
 
