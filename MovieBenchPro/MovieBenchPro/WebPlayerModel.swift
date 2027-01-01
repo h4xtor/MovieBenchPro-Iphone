@@ -50,7 +50,7 @@ final class WebPlayerModel: NSObject, ObservableObject, WKScriptMessageHandler, 
     // opdateres oftere end ~150 ms og kun når værdien reelt ændrer sig.
     private var lastProgressPublish = Date.distantPast
     private var lastProgressValue: Double = -1
-    private let progressPublishInterval: TimeInterval = 0.15
+    private let progressPublishInterval: TimeInterval = 0.25
 
     init(library: LibraryStore?, castSession: CastSessionModel?) {
         self.library = library
@@ -557,23 +557,22 @@ final class WebPlayerModel: NSObject, ObservableObject, WKScriptMessageHandler, 
       };
       // Resource timing sweep: catches media loaded before the hooks or
       // through paths the hooks cannot see (e.g. native <video src>).
-      var __mbSeen = {};
+      var __mbLastResourceCount = 0;
       function sweepResources(){
         try{
           var entries = performance.getEntriesByType('resource') || [];
-          for(var i=0;i<entries.length;i++){
-            var e = entries[i], u = e.name || '';
-            if(__mbSeen[u]) continue;
-            __mbSeen[u]=1;
+          for(var i=__mbLastResourceCount;i<entries.length;i++){
+            var u = entries[i].name || '';
             var kind = mediaKind(u);
             if(kind) send({kind:kind, url:String(u), via:'resource'});
           }
+          __mbLastResourceCount = entries.length;
         }catch(err){}
       }
       if(window.PerformanceObserver){
         try{ new PerformanceObserver(function(list){ sweepResources(); }).observe({entryTypes:['resource'], buffered:true}); }catch(e){}
       }
-      if(top){ setInterval(sweepResources, 1500); }
+      if(top){ setInterval(sweepResources, 3000); }
       // Report the page title to the top frame / native side
       var __mbLastTitle = document.title || '';
       function reportTitle(){
@@ -581,7 +580,7 @@ final class WebPlayerModel: NSObject, ObservableObject, WKScriptMessageHandler, 
         if(t !== __mbLastTitle){ __mbLastTitle = t; send({kind:'title', title: t}); }
       }
       reportTitle();
-      if(top){ setInterval(reportTitle, 2000); }
+      if(top){ setInterval(reportTitle, 3000); }
       // Video state reporting (t/p/r/d), mirrored from FrameAgent
       function relayState(s){ try{ send({kind:'video', video:{state:s}}); }catch(e){} }
       window.__mbSend = function(m){ m.__mb=1; kids(m); };
@@ -607,7 +606,7 @@ final class WebPlayerModel: NSObject, ObservableObject, WKScriptMessageHandler, 
           if(s===null || (__mbLastState && sameState(__mbLastState,s))) return;
           __mbLastState=s;
           relayState(s);
-        },250);
+        },500);
         return;
       }
     })();

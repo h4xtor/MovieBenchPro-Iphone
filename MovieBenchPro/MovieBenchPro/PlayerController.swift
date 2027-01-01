@@ -91,6 +91,8 @@ final class PlayerController: ObservableObject {
     private var wasPlayingBeforeDisconnect = false
     private var reconnectAttempts = 0
     private var lastSavedPositionMs = -1
+    private var lastTimeMsPublish = Date.distantPast
+    private let timePublishInterval: TimeInterval = 0.5
     private var playbackStopped = false
     private var castSessionActive = false
     private var castCancellable: AnyCancellable?
@@ -497,7 +499,7 @@ final class PlayerController: ObservableObject {
                 let confirmed = model.currentPositionMs
                 // Until the TV confirms movement, the pending seek target
                 // (set by seek) is shown; after that, the TV position wins.
-                if model.hasStartedOnTV {
+                if model.hasStartedOnTV, confirmed != currentTimeMs {
                     currentTimeMs = confirmed
                 }
                 if durationMs > 0 && currentTimeMs > durationMs {
@@ -516,10 +518,13 @@ final class PlayerController: ObservableObject {
 
         guard let currentItem = item else { return }
         let now = player.currentTime()
-        if let ms = Self.milliseconds(from: now) {
+        if let ms = Self.milliseconds(from: now),
+           ms != currentTimeMs,
+           Date().timeIntervalSince(lastTimeMsPublish) >= timePublishInterval {
             currentTimeMs = ms
+            lastTimeMsPublish = Date()
         }
-        if let duration = Self.milliseconds(from: currentItem.duration), duration > 0 {
+        if let duration = Self.milliseconds(from: currentItem.duration), duration > 0, duration != durationMs {
             durationMs = duration
         }
         updateActiveSubtitle()
