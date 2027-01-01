@@ -172,18 +172,20 @@ struct RootView: View {
     }
 
     /// Dark, slightly lifted tab bar and transparent navigation bars so the
-    /// glow background shows through on every screen.
+    /// black canvas shows through on every screen. Flat colours only.
     private static func configureBars() {
         let tab = UITabBarAppearance()
         tab.configureWithOpaqueBackground()
-        tab.backgroundColor = UIColor(red: 0.055, green: 0.063, blue: 0.118, alpha: 1)
-        tab.shadowColor = UIColor.white.withAlphaComponent(0.08)
+        tab.backgroundColor = UIColor.black
+        tab.shadowColor = UIColor.white.withAlphaComponent(0.10)
 
+        let normalText = UIColor.white.withAlphaComponent(0.55)
+        let selected = UIColor(red: 10.0 / 255.0, green: 132.0 / 255.0, blue: 1.0, alpha: 1)
         let item = tab.stackedLayoutAppearance
-        item.normal.iconColor = UIColor(red: 0.486, green: 0.518, blue: 0.659, alpha: 1)
-        item.normal.titleTextAttributes = [.foregroundColor: UIColor(red: 0.486, green: 0.518, blue: 0.659, alpha: 1)]
-        item.selected.iconColor = UIColor(red: 0.757, green: 0.357, blue: 1.0, alpha: 1)
-        item.selected.titleTextAttributes = [.foregroundColor: UIColor(red: 0.757, green: 0.357, blue: 1.0, alpha: 1)]
+        item.normal.iconColor = normalText
+        item.normal.titleTextAttributes = [.foregroundColor: normalText]
+        item.selected.iconColor = selected
+        item.selected.titleTextAttributes = [.foregroundColor: selected]
 
         UITabBar.appearance().standardAppearance = tab
         if #available(iOS 15.0, *) {
@@ -191,9 +193,11 @@ struct RootView: View {
         }
 
         let nav = UINavigationBarAppearance()
-        nav.configureWithTransparentBackground()
-        nav.titleTextAttributes = [.foregroundColor: UIColor.white]
-        nav.largeTitleTextAttributes = [.foregroundColor: UIColor.white]
+        nav.configureWithOpaqueBackground()
+        nav.backgroundColor = UIColor.black
+        nav.shadowColor = UIColor.white.withAlphaComponent(0.10)
+        nav.titleTextAttributes = [.foregroundColor: UIColor.white.withAlphaComponent(0.92)]
+        nav.largeTitleTextAttributes = [.foregroundColor: UIColor.white.withAlphaComponent(0.92)]
         UINavigationBar.appearance().standardAppearance = nav
         UINavigationBar.appearance().compactAppearance = nav
         UINavigationBar.appearance().scrollEdgeAppearance = nav

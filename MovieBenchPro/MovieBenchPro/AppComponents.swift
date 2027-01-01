@@ -2,7 +2,7 @@ import SwiftUI
 import UIKit
 
 extension View {
-    /// Makes a List transparent so `AppBackground` shows through on both the
+    /// Makes a List transparent so the black canvas shows through on both the
     /// iOS 16 and the iOS 15 SDK paths.
     @ViewBuilder
     func appListBackgroundClear() -> some View {
@@ -16,99 +16,67 @@ extension View {
     }
 }
 
-// Shared building blocks for the dark movie-app look. Kept small and
-// stateless so every screen composes the same background, cards and pills.
-
-/// Full-bleed dark backdrop with two soft colour glows. Sits behind every
-/// screen so the surface cards float instead of touching a flat black wall.
+/// Flat canvas: a single solid black fill, nothing layered on top.
 struct AppBackground: View {
     var body: some View {
-        ZStack {
-            AppColors.background
-            LinearGradient(
-                colors: [AppColors.backgroundHigh, AppColors.background],
-                startPoint: .top,
-                endPoint: .bottom
-            )
-            Circle()
-                .fill(AppColors.accent.opacity(0.28))
-                .frame(width: 340, height: 340)
-                .blur(radius: 110)
-                .offset(x: -120, y: -260)
-            Circle()
-                .fill(AppColors.accentAlt.opacity(0.18))
-                .frame(width: 300, height: 300)
-                .blur(radius: 120)
-                .offset(x: 140, y: 320)
-        }
-        .ignoresSafeArea()
+        AppColors.background
+            .ignoresSafeArea()
     }
 }
 
 extension View {
-    /// Rounded dark surface with a hairline border and a soft drop shadow.
-    func appCard(radius: CGFloat = 18, fill: Color = AppColors.surface) -> some View {
+    /// Solid raised card with a hairline separator border. No shadow.
+    func appCard(radius: CGFloat = 12, fill: Color = AppColors.surface) -> some View {
         background(
             RoundedRectangle(cornerRadius: radius, style: .continuous)
                 .fill(fill)
         )
         .overlay(
             RoundedRectangle(cornerRadius: radius, style: .continuous)
-                .strokeBorder(AppColors.hairline, lineWidth: 1)
+                .strokeBorder(AppColors.separator, lineWidth: 0.5)
         )
-        .shadow(color: Color.black.opacity(0.35), radius: 12, x: 0, y: 6)
     }
 
-    /// Glass chip used for secondary icon buttons on the player chrome.
-    func glassChip(radius: CGFloat = 14) -> some View {
+    /// Solid raised chip for icon and secondary buttons on the player chrome.
+    func flatChip(radius: CGFloat = 10) -> some View {
         background(
             RoundedRectangle(cornerRadius: radius, style: .continuous)
-                .fill(AppColors.surfaceAlt.opacity(0.9))
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: radius, style: .continuous)
-                .strokeBorder(AppColors.hairlineStrong, lineWidth: 1)
+                .fill(AppColors.surfaceAlt)
         )
     }
 }
 
-/// Filled purple gradient button for the one main action on a screen.
+/// Filled accent button for the one main action on a screen.
 struct PrimaryActionButtonStyle: ButtonStyle {
     var fullWidth: Bool = true
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(AppFonts.heading(16))
-            .foregroundColor(AppColors.text)
-            .frame(maxWidth: fullWidth ? .infinity : nil, minHeight: 48)
-            .padding(.horizontal, 16)
+            .foregroundColor(.white)
+            .frame(maxWidth: fullWidth ? .infinity : nil, minHeight: 46)
+            .padding(.horizontal, 14)
             .background(
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .fill(AppColors.accentGradient)
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .fill(AppColors.accent)
             )
-            .overlay(
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .strokeBorder(Color.white.opacity(0.18), lineWidth: 1)
-            )
-            .shadow(color: AppColors.accent.opacity(0.35), radius: 10, x: 0, y: 5)
-            .opacity(configuration.isPressed ? 0.82 : 1)
-            .scaleEffect(configuration.isPressed ? 0.985 : 1)
+            .opacity(configuration.isPressed ? 0.65 : 1)
     }
 }
 
-/// Quiet secondary button: dark chip with a hairline border.
+/// Quiet secondary button: raised grey fill, no border.
 struct SecondaryActionButtonStyle: ButtonStyle {
     var fullWidth: Bool = false
     var tint: Color = AppColors.text
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(AppFonts.body(14))
+            .font(AppFonts.body(15))
             .foregroundColor(tint)
-            .frame(maxWidth: fullWidth ? .infinity : nil, minHeight: 44)
+            .frame(maxWidth: fullWidth ? .infinity : nil, minHeight: 46)
             .padding(.horizontal, 14)
-            .glassChip()
-            .opacity(configuration.isPressed ? 0.7 : 1)
+            .flatChip(radius: 12)
+            .opacity(configuration.isPressed ? 0.65 : 1)
     }
 }
 
@@ -121,7 +89,7 @@ struct PillBadge: View {
     var body: some View {
         HStack(spacing: 4) {
             if let systemImage {
-                Image(systemName: systemImage).font(.system(size: 10, weight: .bold))
+                Image(systemName: systemImage).font(.system(size: 10, weight: .semibold))
             }
             Text(text)
                 .font(AppFonts.caption(11))
@@ -129,9 +97,8 @@ struct PillBadge: View {
         }
         .foregroundColor(tint)
         .padding(.horizontal, 8)
-        .padding(.vertical, 4)
-        .background(Capsule().fill(tint.opacity(0.14)))
-        .overlay(Capsule().strokeBorder(tint.opacity(0.28), lineWidth: 1))
+        .padding(.vertical, 3)
+        .background(Capsule().fill(tint.opacity(0.16)))
     }
 }
 
@@ -149,8 +116,7 @@ struct SectionTitle<Accessory: View>: View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             Text(text.uppercased())
                 .font(AppFonts.caption(12))
-                .tracking(1.4)
-                .foregroundColor(AppColors.textFaint)
+                .foregroundColor(AppColors.textDim)
             Spacer(minLength: 0)
             accessory
         }
@@ -163,14 +129,14 @@ extension SectionTitle where Accessory == EmptyView {
     }
 }
 
-/// Poster-style thumbnail: gradient square with a film glyph and a play badge.
-/// Deterministic colours per seed so a library entry keeps its look.
+/// Flat thumbnail: a solid tinted square with the title's initials and a small
+/// kind glyph. Same seed always gives the same colour.
 struct PosterThumb: View {
     let title: String
     let seed: Int
     var isLink: Bool = false
-    var width: CGFloat = 76
-    var height: CGFloat = 54
+    var width: CGFloat = 64
+    var height: CGFloat = 48
 
     private var initials: String {
         let words = title.split(whereSeparator: { !$0.isLetter && !$0.isNumber })
@@ -180,30 +146,23 @@ struct PosterThumb: View {
 
     var body: some View {
         ZStack {
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .fill(AppColors.posterGradient(seed: seed))
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .fill(AppColors.posterColor(seed: seed))
             Text(initials)
-                .font(AppFonts.title(20))
-                .foregroundColor(.white.opacity(0.9))
-                .shadow(color: .black.opacity(0.35), radius: 4, x: 0, y: 2)
+                .font(AppFonts.heading(17))
+                .foregroundColor(.white.opacity(0.92))
             VStack {
                 HStack {
                     Spacer()
                     Image(systemName: isLink ? "link" : "film")
-                        .font(.system(size: 10, weight: .bold))
-                        .foregroundColor(.white.opacity(0.85))
-                        .padding(5)
-                        .background(Circle().fill(Color.black.opacity(0.28)))
+                        .font(.system(size: 9, weight: .semibold))
+                        .foregroundColor(.white.opacity(0.75))
                 }
                 Spacer()
             }
-            .padding(6)
+            .padding(5)
         }
         .frame(width: width, height: height)
-        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .strokeBorder(Color.white.opacity(0.12), lineWidth: 1)
-        )
+        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
     }
 }

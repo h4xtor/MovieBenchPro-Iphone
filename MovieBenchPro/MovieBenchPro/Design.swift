@@ -1,64 +1,39 @@
 import SwiftUI
 import UIKit
 
-// Design tokens for the dark movie-app look. The base colours follow section 7
-// of docs/ARKITEKTUR.md; the extra shades, gradients and type helpers are
-// shared by every screen so the app reads as one piece.
+// Flat dark design tokens: black canvas, two raised greys, one blue accent,
+// white at three opacities, hairline separators. No gradients, no blur, no
+// shadows — every surface is a solid fill so the screens stay cheap to draw.
 enum AppColors {
-    static let background = Color(hex: 0x07080F)
-    static let backgroundHigh = Color(hex: 0x0E1020)
-    static let surface = Color(hex: 0x12162A)
-    static let surfaceAlt = Color(hex: 0x1B2040)
-    static let surfaceHigh = Color(hex: 0x262C56)
-    static let accent = Color(hex: 0x7B5CFF)
-    static let accentAlt = Color(hex: 0xC15BFF)
-    static let accentSoft = Color(hex: 0x7B5CFF).opacity(0.16)
-    static let gold = Color(hex: 0xFFC766)
-    static let mint = Color(hex: 0x4FE3C1)
-    static let text = Color(hex: 0xFFFFFF)
-    static let textDim = Color(hex: 0xB8BEDB)
-    static let textFaint = Color(hex: 0x7C84A8)
-    static let danger = Color(hex: 0xFF9AAF)
-    static let hairline = Color.white.opacity(0.08)
-    static let hairlineStrong = Color.white.opacity(0.16)
+    static let background = Color(hex: 0x000000)
+    static let backgroundHigh = Color(hex: 0x000000)
+    static let surface = Color(hex: 0x1C1C1E)
+    static let surfaceAlt = Color(hex: 0x2C2C2E)
+    static let surfaceHigh = Color(hex: 0x3A3A3C)
+    static let accent = Color(hex: 0x0A84FF)
+    static let accentAlt = Color(hex: 0x0A84FF)
+    static let accentSoft = Color(hex: 0x0A84FF).opacity(0.16)
+    static let gold = Color(hex: 0xFFD60A)
+    static let mint = Color(hex: 0x30D158)
+    static let text = Color.white.opacity(0.92)
+    static let textDim = Color.white.opacity(0.55)
+    static let textFaint = Color.white.opacity(0.32)
+    static let danger = Color(hex: 0xFF453A)
+    static let separator = Color.white.opacity(0.10)
+    static let hairline = Color.white.opacity(0.10)
+    static let hairlineStrong = Color.white.opacity(0.18)
 
     // Subtitle overlay background: #B0000000 (alpha B0 on black).
     static let subtitleBackground = Color(red: 0, green: 0, blue: 0, opacity: 0xB0 / 255.0)
 
-    static var accentGradient: LinearGradient {
-        LinearGradient(
-            colors: [accent, accentAlt],
-            startPoint: .topLeading,
-            endPoint: .bottomTrailing
-        )
-    }
+    /// Flat poster tint per entry. Six solid dark tones, no gradient.
+    private static let posterPalette: [Color] = [
+        Color(hex: 0x2F3A8F), Color(hex: 0x155E75), Color(hex: 0x7A2E5A),
+        Color(hex: 0x256B4F), Color(hex: 0x8A4B1E), Color(hex: 0x4B3A8F)
+    ]
 
-    /// Warm gradient for favorites and "continue watching" bars.
-    static var goldGradient: LinearGradient {
-        LinearGradient(
-            colors: [Color(hex: 0xFFD27A), Color(hex: 0xFF9E5E)],
-            startPoint: .topLeading,
-            endPoint: .bottomTrailing
-        )
-    }
-
-    /// Cool gradient for poster tiles, picked by a stable seed so the same
-    /// entry always gets the same colours.
-    static func posterGradient(seed: Int) -> LinearGradient {
-        let palettes: [[Color]] = [
-            [Color(hex: 0x3B2BC9), Color(hex: 0x8E3BE0)],
-            [Color(hex: 0x0F5C8C), Color(hex: 0x2AB7C9)],
-            [Color(hex: 0x7A1E5A), Color(hex: 0xD04E7A)],
-            [Color(hex: 0x1E6B52), Color(hex: 0x49C98B)],
-            [Color(hex: 0x8A3B12), Color(hex: 0xE08A3C)],
-            [Color(hex: 0x2B2F77), Color(hex: 0x5F6BFF)]
-        ]
-        let colors = palettes[abs(seed) % palettes.count]
-        return LinearGradient(
-            colors: colors,
-            startPoint: .topLeading,
-            endPoint: .bottomTrailing
-        )
+    static func posterColor(seed: Int) -> Color {
+        posterPalette[abs(seed) % posterPalette.count]
     }
 }
 
@@ -71,25 +46,26 @@ extension Color {
     }
 }
 
+// System SF faces only, no custom or rounded designs.
 enum AppFonts {
     static func title(_ size: CGFloat = 28) -> Font {
-        .system(size: size, weight: .heavy, design: .rounded)
+        .system(size: size, weight: .bold)
     }
 
     static func heading(_ size: CGFloat = 19) -> Font {
-        .system(size: size, weight: .bold, design: .rounded)
+        .system(size: size, weight: .semibold)
     }
 
     static func body(_ size: CGFloat = 15) -> Font {
-        .system(size: size, weight: .medium, design: .rounded)
+        .system(size: size, weight: .regular)
     }
 
     static func caption(_ size: CGFloat = 12) -> Font {
-        .system(size: size, weight: .semibold, design: .rounded)
+        .system(size: size, weight: .medium)
     }
 
     static func mono(_ size: CGFloat = 13) -> Font {
-        .system(size: size, weight: .semibold, design: .monospaced)
+        .system(size: size, weight: .medium).monospacedDigit()
     }
 }
 

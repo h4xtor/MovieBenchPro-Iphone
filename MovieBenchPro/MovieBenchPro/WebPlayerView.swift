@@ -1,4 +1,4 @@
-﻿import SwiftUI
+import SwiftUI
 import WebKit
 import UIKit
 
@@ -323,7 +323,7 @@ struct WebPlayerView: View {
             }
             .padding(.horizontal, 22)
             .padding(.vertical, 12)
-            .background(AppColors.accentGradient)
+            .background(AppColors.accent)
             .foregroundColor(AppColors.text)
             .cornerRadius(12)
             .accessibilityIdentifier("browser.proevigen")
@@ -416,7 +416,7 @@ struct WebPlayerView: View {
                 }
                 .accessibilityIdentifier("webspiller.afspil")
                 .frame(maxWidth: .infinity, minHeight: 44)
-                .background(AppColors.accentGradient)
+                .background(AppColors.accent)
                 .foregroundColor(AppColors.text)
                 .cornerRadius(10)
 

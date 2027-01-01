@@ -30,13 +30,12 @@ struct BibliotekView: View {
             HStack(alignment: .center, spacing: 12) {
                 ZStack {
                     RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        .fill(AppColors.accentGradient)
+                        .fill(AppColors.accent)
                         .frame(width: 42, height: 42)
                     Image(systemName: "play.fill")
                         .font(.system(size: 17, weight: .bold))
                         .foregroundColor(.white)
                 }
-                .shadow(color: AppColors.accent.opacity(0.45), radius: 10, x: 0, y: 4)
 
                 VStack(alignment: .leading, spacing: 1) {
                     Text("Bibliotek")
@@ -257,7 +256,7 @@ struct ContinueBar: View {
             ZStack(alignment: .leading) {
                 Capsule().fill(Color.white.opacity(0.10))
                 Capsule()
-                    .fill(AppColors.goldGradient)
+                    .fill(AppColors.gold)
                     .frame(width: max(4, geo.size.width * CGFloat(min(max(progress, 0), 1))))
             }
         }

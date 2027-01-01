@@ -73,7 +73,7 @@ struct PlayerView: View {
                 controller.stop()
             }
         }
-        .onReceive(Timer.publish(every: 0.25, on: .main, in: .common).autoconnect()) { _ in
+        .onReceive(Timer.publish(every: 0.5, on: .main, in: .common).autoconnect()) { _ in
             handleTick()
         }
         .sheet(isPresented: $showCast) {
@@ -125,7 +125,7 @@ struct PlayerView: View {
                 }
                 .accessibilityLabel("Luk")
                 .foregroundColor(AppColors.text)
-                .glassChip(radius: 20)
+                .flatChip(radius: 20)
 
                 Text(request.title)
                     .font(AppFonts.heading(18))
@@ -167,7 +167,6 @@ struct PlayerView: View {
             Circle()
                 .fill(statusColor)
                 .frame(width: 8, height: 8)
-                .shadow(color: statusColor.opacity(0.7), radius: 4, x: 0, y: 0)
             Text(controller.state.danishText)
                 .font(AppFonts.body(14))
                 .foregroundColor(AppColors.textDim)
@@ -202,12 +201,7 @@ struct PlayerView: View {
             .aspectRatio(16.0 / 9.0, contentMode: .fit)
             .background(Color.black)
             .cornerRadius(18)
-            .overlay(
-                RoundedRectangle(cornerRadius: 18, style: .continuous)
-                    .strokeBorder(Color.white.opacity(0.10), lineWidth: 1)
-            )
-            .shadow(color: Color.black.opacity(0.45), radius: 16, x: 0, y: 8)
-            .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
     }
 
     // MARK: - Fullscreen layout
@@ -244,7 +238,7 @@ struct PlayerView: View {
                         }
                         .accessibilityIdentifier("spiller.fuldskaerm")
                         .foregroundColor(AppColors.text)
-                        .glassChip(radius: 22)
+                        .flatChip(radius: 22)
 
                         Text(request.title)
                             .font(AppFonts.heading(18))
@@ -258,7 +252,7 @@ struct PlayerView: View {
                             .foregroundColor(AppColors.textDim)
                             .padding(.horizontal, 10)
                             .padding(.vertical, 6)
-                            .glassChip(radius: 14)
+                            .flatChip(radius: 14)
                             .accessibilityIdentifier("spiller.status")
                     }
 
@@ -428,10 +422,9 @@ struct PlayerView: View {
             .accessibilityLabel(controller.isPlaying ? "Pause" : "Afspil")
             .background(
                 RoundedRectangle(cornerRadius: 24, style: .continuous)
-                    .fill(AppColors.accentGradient)
+                    .fill(AppColors.accent)
             )
             .foregroundColor(AppColors.text)
-            .shadow(color: AppColors.accent.opacity(0.45), radius: 10, x: 0, y: 4)
 
             Button {
                 controller.skip(bySeconds: 30)
@@ -658,11 +651,11 @@ struct PlayerView: View {
 private extension View {
     func controlChip() -> some View {
         foregroundColor(AppColors.text)
-            .glassChip(radius: 14)
+            .flatChip(radius: 14)
     }
 
     func controlChipBackground() -> some View {
-        glassChip(radius: 14)
+        flatChip(radius: 14)
     }
 }
 
@@ -726,10 +719,9 @@ struct SubtitleSearchView: View {
                 .disabled(isSearching || isDownloading || query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 .background(
                     RoundedRectangle(cornerRadius: 24, style: .continuous)
-                        .fill(AppColors.accentGradient)
+                        .fill(AppColors.accent)
                 )
                 .foregroundColor(AppColors.text)
-                .shadow(color: AppColors.accent.opacity(0.4), radius: 10, x: 0, y: 4)
 
                 if let message {
                     Text(message)

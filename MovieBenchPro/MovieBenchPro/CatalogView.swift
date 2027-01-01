@@ -124,7 +124,7 @@ struct CatalogView: View {
     private func sectionHeader(_ text: String) -> some View {
         HStack(spacing: 8) {
             Capsule()
-                .fill(AppColors.accentGradient)
+                .fill(AppColors.accent)
                 .frame(width: 4, height: 14)
             Text(text.uppercased())
                 .font(AppFonts.caption(12))
@@ -219,7 +219,7 @@ struct CatalogView: View {
                                 }
                                 .padding(.horizontal, 14)
                                 .frame(minHeight: 40)
-                                .glassChip(radius: 20)
+                                .flatChip(radius: 20)
                             }
                             .accessibilityIdentifier("katalog.recents")
                         }
@@ -240,7 +240,7 @@ struct CatalogView: View {
                 HStack(alignment: .top) {
                     ZStack {
                         RoundedRectangle(cornerRadius: 10, style: .continuous)
-                            .fill(AppColors.posterGradient(seed: seed(for: site.name)))
+                            .fill(AppColors.posterColor(seed: seed(for: site.name)))
                             .frame(width: 38, height: 38)
                         Text(initials(for: site.name))
                             .font(AppFonts.heading(15))

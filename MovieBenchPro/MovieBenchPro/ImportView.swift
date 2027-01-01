@@ -30,52 +30,60 @@ struct ImportView: View {
 
     var body: some View {
         NavigationView {
-            VStack(alignment: .leading, spacing: 16) {
-                Text("Åbn en videofil, eller indsæt et link til en MP4-, MOV- eller HLS-video.")
-                    .foregroundColor(AppColors.textDim)
+            ZStack {
+                AppBackground()
+                VStack(alignment: .leading, spacing: 16) {
+                    Text("Åbn en videofil, eller indsæt et link til en MP4-, MOV- eller HLS-video.")
+                        .font(AppFonts.body(14))
+                        .foregroundColor(AppColors.textDim)
+                        .fixedSize(horizontal: false, vertical: true)
 
-                Button {
-                    showingFilePicker = true
-                } label: {
-                    Label("Vælg videofil", systemImage: "folder")
-                        .frame(maxWidth: .infinity, minHeight: 44)
-                }
-                .accessibilityIdentifier("import.vaelgfil")
-                .background(AppColors.surfaceAlt)
-                .foregroundColor(AppColors.text)
-                .cornerRadius(12)
-
-                TextField("Indsæt videolink", text: $linkText)
-                    .accessibilityIdentifier("import.linkfelt")
-                    .keyboardType(.URL)
-                    .autocapitalization(.none)
-                    .disableAutocorrection(true)
-                    .padding(12)
-                    .background(AppColors.surface)
+                    Button {
+                        showingFilePicker = true
+                    } label: {
+                        Label("Vælg videofil", systemImage: "folder")
+                            .font(AppFonts.body(15))
+                            .frame(maxWidth: .infinity, minHeight: 46)
+                    }
+                    .accessibilityIdentifier("import.vaelgfil")
+                    .background(AppColors.surfaceAlt)
                     .foregroundColor(AppColors.text)
                     .cornerRadius(12)
 
-                if let errorText {
-                    Text(errorText)
-                        .foregroundColor(AppColors.danger)
-                        .accessibilityIdentifier("import.fejl")
-                }
+                    TextField("Indsæt videolink", text: $linkText)
+                        .accessibilityIdentifier("import.linkfelt")
+                        .keyboardType(.URL)
+                        .autocapitalization(.none)
+                        .disableAutocorrection(true)
+                        .font(AppFonts.body(15))
+                        .padding(12)
+                        .background(AppColors.surface)
+                        .foregroundColor(AppColors.text)
+                        .cornerRadius(12)
 
-                Button {
-                    playLink()
-                } label: {
-                    Text("Afspil link")
-                        .frame(maxWidth: .infinity, minHeight: 44)
-                }
-                .accessibilityIdentifier("import.aabnlink")
-                .background(AppColors.accentGradient)
-                .foregroundColor(AppColors.text)
-                .cornerRadius(12)
+                    if let errorText {
+                        Text(errorText)
+                            .font(AppFonts.body(14))
+                            .foregroundColor(AppColors.danger)
+                            .accessibilityIdentifier("import.fejl")
+                    }
 
-                Spacer()
+                    Button {
+                        playLink()
+                    } label: {
+                        Text("Afspil link")
+                            .font(AppFonts.heading(16))
+                            .frame(maxWidth: .infinity, minHeight: 46)
+                    }
+                    .accessibilityIdentifier("import.aabnlink")
+                    .background(AppColors.accent)
+                    .foregroundColor(.white)
+                    .cornerRadius(12)
+
+                    Spacer()
+                }
+                .padding(16)
             }
-            .padding(16)
-            .background(AppColors.background)
             .navigationTitle("Importér video")
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {

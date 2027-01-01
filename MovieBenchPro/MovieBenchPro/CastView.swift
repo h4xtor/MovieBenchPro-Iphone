@@ -15,12 +15,14 @@ struct CastView: View {
 
     var body: some View {
         NavigationView {
-            VStack(alignment: .leading, spacing: 16) {
-                castContent(model: castModel)
-                Spacer()
+            ZStack {
+                AppBackground()
+                VStack(alignment: .leading, spacing: 16) {
+                    castContent(model: castModel)
+                    Spacer()
+                }
+                .padding(16)
             }
-            .padding(16)
-            .background(AppColors.background)
             .navigationTitle("Vælg TV")
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -48,6 +50,7 @@ struct CastView: View {
     @ViewBuilder
     private func castContent(model: CastSessionModel) -> some View {
         Text(Self.danishText(for: model.state))
+            .font(AppFonts.body(15))
             .foregroundColor(AppColors.textDim)
             .accessibilityIdentifier("cast.status")
 
@@ -106,10 +109,12 @@ struct CastView: View {
         }
         .accessibilityIdentifier("cast.forbind")
         .disabled(model.devices.isEmpty || playerController.subtitlePreparationMessage != nil)
-        .frame(maxWidth: .infinity, minHeight: 44)
-        .background(AppColors.accentGradient)
-        .foregroundColor(AppColors.text)
+        .font(AppFonts.heading(16))
+        .frame(maxWidth: .infinity, minHeight: 46)
+        .background(AppColors.accent)
+        .foregroundColor(.white)
         .cornerRadius(12)
+        .opacity(model.devices.isEmpty || playerController.subtitlePreparationMessage != nil ? 0.4 : 1)
 
         Button(model.isSubtitleActive ? "Slå dansk tekst fra på TV" : "Slå dansk tekst til på TV") {
             model.setSubtitleEnabled(!model.isSubtitleActive)
