@@ -259,7 +259,8 @@ jobs:
           sleep 6
           mkdir -p ../artifacts/screens
           xcrun simctl io "$UDID" screenshot ../artifacts/screens/ios15-udgave-ipad.png
-          if ! xcrun simctl spawn "$UDID" launchctl list | grep -q "$BUNDLE"; then
+          # Not grep -q: it closes the pipe at the first match, and pipefail then reports a running app as missing.
+          if ! xcrun simctl spawn "$UDID" launchctl list | grep "$BUNDLE"; then
             echo "::error::iOS 15-udgaven kunne ikke starte"
             exit 1
           fi

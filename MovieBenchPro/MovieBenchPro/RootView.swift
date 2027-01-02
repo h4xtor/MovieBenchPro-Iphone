@@ -10,13 +10,16 @@ struct RootView: View {
     @AppStorage(SettingsKeys.standardSubtitleSize) private var standardSize: Int = 1
 
     @State private var playerRequest: PlayerRequest?
+#if !IPHONE17
     @State private var webPlayerRequest: WebPlayerRequest?
+#endif
     @State private var showingImport = false
     @State private var importMode: ImportMode = .video
     @State private var didHandleLaunchArguments = false
 
     var body: some View {
         TabView {
+#if !IPHONE17
             CatalogView(
                 library: library,
                 onOpenSite: { site, url in
@@ -26,6 +29,7 @@ struct RootView: View {
             .tabItem {
                 Label("Katalog", systemImage: "safari")
             }
+#endif
 
             BibliotekView(
                 library: library,
@@ -72,6 +76,7 @@ struct RootView: View {
                 defaultSubtitleSizeStep: standardSize
             )
         }
+#if !IPHONE17
         .sheet(item: $webPlayerRequest) { request in
             WebPlayerView(
                 request: request,
@@ -85,6 +90,7 @@ struct RootView: View {
                 }
             )
         }
+#endif
         .onAppear {
             handleLaunchArguments()
         }

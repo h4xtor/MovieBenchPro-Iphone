@@ -37,6 +37,10 @@ Denne fil siger præcis, hvad der kan bevises hvor, og hvad de fire mærker bety
 | **Billede-i-billede** | Delvist (API findes, virker ikke i sim) | **Nej** | **Ja** |
 | **Batteriforbrug** | **Nej** | **Nej** | **Ja** |
 | **Installation af IPA** | **Nej** | **Nej** | **Ja — Sideloadly på Windows** |
+| Dansk tekst inde i filmen (iPhone 17-udgaven) | Ja | — | — |
+| Tale til tekst (iPhone 17-udgaven) | Nej, men samme kode kører på en Mac i CI | — | — |
+| **Oversættelse til dansk på telefonen** | **Nej** | **Nej** | **Ja — iPhone 17 med iOS 27** |
+| **Dansk tekst på TV over AirPlay** | **Nej** | **Nej** | **Ja — Apple TV eller AirPlay-modtager** |
 | **iOS 15 på rigtig iPad mini 4** | **Nej** — Xcode leverer ikke iOS 15-runtime | **Nej** | **Ja** |
 | **Rigtig Safari på iPhone/iPad** | **Nej** | **Nej** — WebKit på Linux er ikke Safari | **Ja** |
 
@@ -49,6 +53,7 @@ De rækker, der står med fed, må **aldrig** stå som PASS i en rapport, medmin
 | `secret-scan.yml` | Ubuntu | Gitleaks + scan for private IP-adresser og Windows-stier | 10 min |
 | `ios.yml` → `fixtures` | Ubuntu | Genererer testklip med ffmpeg | 10 min |
 | `ios.yml` → `build-and-test` | macOS 15 | Bygger iOS 15- og iOS 16-udgaven, kører unit- og klik-test på iPhone og iPad, tager skærmbilleder, pakker to IPA'er | 30 min |
+| `iphone17.yml` | macOS 27 + Ubuntu | Bygger iPhone 17-udgaven, kører unit- og klik-test på iPhone 17-simulator, læser tekstsporet med ffmpeg og kører talegenkendelsen på en Mac | 30 min |
 | `pwa.yml` → `fixtures` | Ubuntu | Samme testklip | 10 min |
 | `pwa.yml` → `test` | Ubuntu | Playwright WebKit, skærmbilleder | 20 min |
 
@@ -66,6 +71,7 @@ Det kan vi ikke gøre for ham, og det skal stå sidst i rapporten som en liste, 
 6. Caste til TV'et fra begge udgaver (`ios15` med SDK 4.8.4 og `ios16` med SDK 4.8.6), og se at der står "Dansk aktiv" og at lyden kun kommer fra TV'et
 7. Se hvor meget strøm en lang film tager
 8. Åbne hjemmeside-appen i Safari og lægge den på hjemmeskærmen
+9. Installere `MovieBenchPro-iphone17-unsigned.ipa` på iPhone 17, lave danske undertekster til en film og se den med tekst på TV'et over AirPlay
 
 ## Definition på færdig
 

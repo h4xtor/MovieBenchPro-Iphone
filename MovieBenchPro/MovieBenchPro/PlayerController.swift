@@ -75,8 +75,8 @@ final class PlayerController: ObservableObject {
 
     private(set) var loadSession: UInt64 = 0
 
-    private var entryID: UUID?
-    private var currentURL: URL?
+    private(set) var entryID: UUID?
+    private(set) var currentURL: URL?
     private var currentTitle = ""
     private var item: AVPlayerItem?
     private var statusObservation: NSKeyValueObservation?
@@ -91,6 +91,8 @@ final class PlayerController: ObservableObject {
     private var lastSavedPositionMs = -1
     private var playbackStopped = false
     private var castSessionActive = false
+    /// True while a copy that carries its own Danish text is playing, so the text is not drawn twice.
+    private var textIsInFilm = false
     private var castCancellable: AnyCancellable?
 
     var isPlaying: Bool {
@@ -179,6 +181,7 @@ final class PlayerController: ObservableObject {
         self.entryID = entryID
         self.currentURL = url
         self.currentTitle = title
+        self.textIsInFilm = false
         self.pendingStartMs = max(0, startMs)
         self.pendingAutoplay = autoplay
         if !preserveReconnectAttempts {
@@ -232,6 +235,23 @@ final class PlayerController: ObservableObject {
         if let subtitleURL {
             loadSubtitleFile(at: subtitleURL, session: mine)
         }
+    }
+
+    /// Swaps in a copy of the same film with the Danish text inside, at the same position.
+    /// currentURL and the library keep pointing at the original.
+    func playEmbedded(url: URL) {
+        loadSession &+= 1
+        pendingStartMs = currentTimeMs
+        pendingAutoplay = state == .playing
+        textIsInFilm = true
+        activeSubtitleText = nil
+        errorMessage = nil
+        state = .loading
+        removeItemObservers()
+        let copy = AVPlayerItem(asset: AVURLAsset(url: url))
+        item = copy
+        player.replaceCurrentItem(with: copy)
+        observeItem(copy, session: loadSession)
     }
 
     private func observeItem(_ observedItem: AVPlayerItem, session mine: UInt64) {
@@ -288,6 +308,7 @@ final class PlayerController: ObservableObject {
         switch changedItem.status {
         case .readyToPlay:
             reconnectAttempts = 0
+            selectTextInFilm()
             if let duration = Self.milliseconds(from: changedItem.duration), duration > 0 {
                 durationMs = duration
             }
@@ -320,7 +341,7 @@ final class PlayerController: ObservableObject {
             fail(with: .networkFailed)
             return
         }
-        let appError = Self.classifyFailure(error, url: url)
+        let appError = textIsInFilm ? .localServerFailed : Self.classifyFailure(error, url: url)
         let transient = appError == .networkFailed || appError == .httpError
 
         if transient && reconnectAttempts < 3 {
@@ -600,10 +621,25 @@ final class PlayerController: ObservableObject {
         var timeline = subtitleTimeline
         timeline.isEnabled.toggle()
         subtitleTimeline = timeline
+        selectTextInFilm()
         if timeline.isEnabled {
             updateActiveSubtitle()
         } else {
             activeSubtitleText = nil
+        }
+    }
+
+    /// Text inside the film is turned on and off as a track, which also reaches the TV.
+    private func selectTextInFilm() {
+        guard textIsInFilm, let item else { return }
+        let isOn = subtitleTimeline.isEnabled
+        Task {
+            guard let group = try? await item.asset.loadMediaSelectionGroup(for: .legible) else { return }
+            // iOS lists the track twice. The "forced only" choice would show nothing.
+            let full = AVMediaSelectionGroup.mediaSelectionOptions(
+                from: group.options, withoutMediaCharacteristics: [.containsOnlyForcedSubtitles]
+            )
+            item.select(isOn ? full.first : nil, in: group)
         }
     }
 
@@ -632,7 +668,7 @@ final class PlayerController: ObservableObject {
 
     private func updateActiveSubtitle() {
         let next: String?
-        if subtitleTimeline.isEnabled {
+        if subtitleTimeline.isEnabled, !textIsInFilm {
             next = subtitleTimeline.activeText(atMs: currentTimeMs)
         } else {
             next = nil

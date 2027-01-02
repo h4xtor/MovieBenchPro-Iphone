@@ -15,14 +15,17 @@ Dansk brugerflade, mørkt design, stående og liggende.
 - AirPlay og billede-i-billede
 - Søge danske undertekster hos OpenSubtitles med din egen nøgle, gemt i Keychain
 
-## De to udgaver
+## De tre udgaver
 
 | Fil | Kræver | Chromecast |
 |---|---|---|
 | `MovieBenchPro-ios16.ipa` | iOS 16 eller nyere | Ja (Google Cast SDK 4.8.6) |
 | `MovieBenchPro-ios15.ipa` | iOS 15 eller nyere | Ja (Google Cast SDK 4.8.4) |
+| `MovieBenchPro-iphone17.ipa` | iOS 27 på iPhone | Ja (Google Cast SDK 4.8.6) |
 
-Begge udgaver har Chromecast. Google Cast SDK 4.8.6 kræver iOS 16, så iOS 15-udgaven bruger den ældre, officielle SDK 4.8.4, der understøtter iOS 15. Alt andet er identisk.
+Google Cast SDK 4.8.6 kræver iOS 16, så iOS 15-udgaven bruger den ældre, officielle SDK 4.8.4, der understøtter iOS 15. Ellers er de to første udgaver identiske.
+
+**iPhone 17-udgaven** laver selv danske undertekster ud fra filmens lyd. Det sker på telefonen, og lyden forlader den ikke. Den kan også lægge teksten ind i filmen, så TV'et viser den over AirPlay. Udgaven virker med MP4- og MOV-filer og direkte links til filer. Kataloget og webafspilleren er ikke med.
 
 ## Udvikling
 

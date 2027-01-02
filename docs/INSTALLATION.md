@@ -4,12 +4,13 @@ Denne guide er til dig, der sidder ved en Windows-computer og vil have appen ove
 
 ## Hvad du får
 
-Fra GitHub Actions ligger der to filer:
+Fra GitHub Actions ligger der tre filer:
 
 | Fil | Kræver | Chromecast |
 |---|---|---|
 | `MovieBenchPro-ios16-unsigned.ipa` | iOS 16 eller nyere | Ja (Google Cast SDK 4.8.6) |
 | `MovieBenchPro-ios15-unsigned.ipa` | iOS 15 eller nyere | Ja (Google Cast SDK 4.8.4) |
+| `MovieBenchPro-iphone17-unsigned.ipa` | iPhone med iOS 27 | Ja (Google Cast SDK 4.8.6) |
 
 **Til din iPad mini 4 skal du bruge `ios15`-filen.** Din iPad kan højst køre iOS 15.8. Begge udgaver har Chromecast: iOS 16-udgaven bruger Google Cast SDK 4.8.6, og iOS 15-udgaven bruger den ældre officielle SDK 4.8.4, som stadig understøtter iOS 15. Alt andet er identisk.
 
@@ -70,6 +71,26 @@ På iOS 16 og nyere skal du også slå **Udviklertilstand** til:
 1. **Indstillinger** → **Privatliv og sikkerhed**
 2. Scroll ned til **Udviklertilstand**
 3. Slå den til, og genstart iPad'en
+
+## iPhone 17-udgaven
+
+Den installeres på samme måde. Der er tre forskelle:
+
+- I trin 1 vælger du kørslen **iphone17** og henter `ipa-iphone17`.
+- Telefonen skal have iOS 27. Se efter under **Indstillinger** → **Generelt** → **Softwareopdatering**.
+- Appen hedder **MovieBench 17** på hjemmeskærmen og kan ligge ved siden af den gamle.
+
+Sådan får du dansk tekst på TV'et:
+
+1. Åbn en film i appen, og rul ned under afspilleren.
+2. Vælg det sprog, der tales i filmen.
+3. Tryk **Lav danske undertekster**. Første gang spørger iOS, om den må hente sprogene. Sig ja. Hold appen åben, til den er færdig.
+4. Tryk **Gør klar til AirPlay med tekst**, og vent på beskeden "Klar".
+5. Tryk på AirPlay-knappen ved siden af afspilningsknapperne, og vælg dit TV. Telefonen og TV'et skal være på samme Wi-Fi.
+
+Har du allerede en dansk tekstfil, så åbn den med **Tekstfil**, og spring trin 2 og 3 over.
+
+Filmen skal være en MP4- eller MOV-fil eller et direkte link til en. Appen laver en midlertidig kopi, så der skal være plads til filmen en gang mere. En film i HEVC eller 4K bliver omkodet, og det tager længere tid.
 
 ## Det skal du vide om et gratis Apple-id
 

@@ -1,0 +1,203 @@
+name: iphone17
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "MovieBenchPro/**"
+      - "MovieBenchPro17Tests/**"
+      - "MovieBenchPro17UITests/**"
+      - "fixtures/**"
+      - ".github/workflows/iphone17.yml"
+  pull_request:
+    paths:
+      - "MovieBenchPro/**"
+      - "MovieBenchPro17Tests/**"
+      - "MovieBenchPro17UITests/**"
+      - "fixtures/**"
+      - ".github/workflows/iphone17.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: iphone17-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  fixtures:
+    name: Generér testklip
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Generér
+        run: |
+          command -v ffmpeg || { sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg; }
+          bash fixtures/generer.sh
+          # 4K HEVC med 5.1-lyd, hvor kun midterkanalen har lyd, som tale i en film.
+          ffmpeg -y -hide_banner -loglevel error \
+            -f lavfi -i "testsrc2=s=3840x2160:r=24:d=4" \
+            -f lavfi -i "aevalsrc=exprs='0|0|0.5*sin(2*PI*440*t)|0|0|0':c=5.1:s=48000:d=4" \
+            -c:v libx265 -preset ultrafast -x265-params log-level=error -tag:v hvc1 -pix_fmt yuv420p10le \
+            -c:a aac -b:a 384k -movflags +faststart fixtures/hevc-51.mp4
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fixtures-iphone17
+          path: fixtures/
+          if-no-files-found: error
+          retention-days: 7
+
+  # Ét job i stedet for tre: GitHub har få maskiner med Xcode 27, og hvert job venter for sig.
+  mac:
+    name: Byg og test på Mac (iPhone 17)
+    needs: fixtures
+    runs-on: xcode-27
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: fixtures-iphone17
+          path: fixtures
+
+      - name: Generér Xcode-projekt
+        working-directory: MovieBenchPro
+        run: |
+          brew install xcodegen
+          xcodegen generate
+
+      - name: Byg
+        working-directory: MovieBenchPro
+        run: |
+          set -o pipefail
+          xcodebuild \
+            -project MovieBenchPro.xcodeproj \
+            -scheme MovieBenchPro17 \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO \
+            build | xcbeautify --renderer github-actions
+          mkdir -p ../artifacts/Payload
+          cp -R build/Build/Products/Release-iphoneos/MovieBenchPro17.app ../artifacts/Payload/
+          cd ../artifacts
+          zip -qry MovieBenchPro-iphone17-unsigned.ipa Payload
+          ls -la
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ipa-iphone17
+          path: artifacts/*.ipa
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Test
+        working-directory: MovieBenchPro
+        run: |
+          set -o pipefail
+          xcodebuild test \
+            -project MovieBenchPro.xcodeproj \
+            -scheme MovieBenchPro17 \
+            -destination 'platform=iOS Simulator,name=iPhone 17' \
+            -derivedDataPath build \
+            -resultBundlePath results/iphone17.xcresult \
+            -test-timeouts-enabled YES \
+            -default-test-execution-time-allowance 120 \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO \
+            | xcbeautify --renderer github-actions
+
+      - name: Træk TV-film og skærmbilleder ud
+        if: always()
+        working-directory: MovieBenchPro
+        run: xcrun xcresulttool export attachments --path results/iphone17.xcresult --output-path ../artifacts/iphone17
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: tv-film-og-skaermbilleder
+          path: artifacts/iphone17
+          if-no-files-found: error
+          retention-days: 30
+
+      # xcbeautify skjuler årsagen til et nedbrud.
+      - name: Vis nedbrud
+        if: failure()
+        run: |
+          find artifacts/iphone17 -name '*.ips' | while read -r log; do python3 - "$log" <<'PY'
+          import json, sys
+          log = json.loads(open(sys.argv[1]).read().split("\n", 1)[1])
+          print(log.get("exception"), log.get("asi"), log.get("termination"))
+          for frame in log["threads"][log["faultingThread"]]["frames"][:25]:
+              print(log["usedImages"][frame["imageIndex"]].get("name"), frame.get("symbol"), frame.get("sourceFile"), frame.get("sourceLine"))
+          PY
+          done
+
+      # Talegenkendelsen findes ikke i simulatoren, men den samme kode kører på selve Mac'en.
+      - name: Lav tale, og genkend den
+        if: ${{ !cancelled() }}
+        run: |
+          set -euo pipefail
+          say -v Samantha -o tale.aiff "Good evening. My name is Anna. [[slnc 3000]] The train leaves in ten minutes."
+          mkdir -p tale-test
+          cat > tale-test/main.swift <<'SWIFT'
+          import AVFoundation
+          import Speech
+          import Translation
+
+          setbuf(stdout, nil) // Ellers forsvinder udskriften ved et nedbrud.
+          let danish = Locale.Language(identifier: "da")
+          for source in ["en", "de", "fr", "es", "sv", "ja", "ko"] {
+              print(source, "til dansk:", await LanguageAvailability().status(from: Locale.Language(identifier: source), to: danish))
+          }
+          print("Tale:", SpeechTranscriber.isAvailable, await SpeechTranscriber.supportedLocales.map(\.identifier).sorted())
+          print("Diktering:", await DictationTranscriber.supportedLocales.map(\.identifier).sorted())
+          guard let english = await SpeechTranscriber.supportedLocale(equivalentTo: Locale(identifier: "en_US")) else {
+              print("::warning::Talegenkendelsen er IKKE testet: GitHubs Mac har den ikke.")
+              exit(0)
+          }
+          let film = AVURLAsset(url: URL(fileURLWithPath: "tale.aiff"))
+          var words: [SpokenWord] = []
+          for try await part in LocalSpeech.words(in: film, locale: english) { words += part }
+          let found = SubtitleBuilder.split(words)
+          let cues = SubtitleBuilder.cues(from: found.sentences + SubtitleBuilder.sentence(found.rest))
+          for cue in cues { print(cue.startMs, cue.endMs, cue.text) }
+          guard let train = cues.first(where: { $0.text.contains("train") }), train.startMs > 4_000 else {
+              fatalError("Teksten mangler eller står på et forkert sekund")
+          }
+          SWIFT
+          swiftc -o tale-test/tale tale-test/main.swift \
+            MovieBenchPro/IPhone17/LocalSpeech.swift MovieBenchPro/IPhone17/SubtitleBuilder.swift \
+            MovieBenchPro/MovieBenchPro/AppError.swift MovieBenchPro/Sub/SubtitleModels.swift
+          perl -e 'alarm 300; exec @ARGV' ./tale-test/tale
+
+  # Læser TV-filmen med et program, der ikke er Apples: ligger teksten rigtigt i filen?
+  tekstspor:
+    name: Kontrollér tekstsporet i TV-filmen
+    needs: mac
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: tv-film-og-skaermbilleder
+          path: film
+
+      - name: Sammenlign med teksten, der blev lagt ind
+        run: |
+          set -euo pipefail
+          command -v ffmpeg || { sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg; }
+          FILM=$(find film -name '*.mp4' | head -n 1)
+          test -n "$FILM" || { echo "::error::Ingen TV-film"; exit 1; }
+          ffprobe -v error -show_entries stream=index,codec_name,codec_tag_string,width,height,duration:stream_tags=language -of compact "$FILM"
+          ffprobe -v error -select_streams s:0 -show_entries stream=codec_tag_string:stream_tags=language -of csv=p=0 "$FILM" | grep -x 'tx3g,dan'
+          ffmpeg -v error -i "$FILM" -map 0:s:0 ud.srt
+          sed -E 's/<[^>]*>|\{[^}]*\}//g; s/\r//' ud.srt > ud-ren.srt
+          diff fixtures/tekst.srt ud-ren.srt && echo "Alle 60 tekster og tider passer."
