@@ -1,12 +1,12 @@
 # MovieBenchPro-Iphone
 
-En videoafspiller til iPhone og iPad — til dine egne videofiler og til links, du selv indsætter.
+En videoafspiller til iPhone og iPad — HLS, mp4 + andre videoformater.
 
 Dansk brugerflade, mørkt design, stående og liggende.
 
 ## Hvad den kan
 
-- Afspille MP4, MOV og HLS
+- Afspille MP4, MOV og HLS ETC
 - Spille af, pause, spole, ±30 sekunder, fuldskærm
 - Fortsætte hvor du slap, med historik og favoritter — gemt kun på enheden
 - Importere SRT og VTT med korrekt æ, ø og å, også UTF-16 og Windows-1252
